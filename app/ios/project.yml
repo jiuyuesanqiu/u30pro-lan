@@ -1,0 +1,26 @@
+name: U30LAN
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+targets:
+  U30LAN:
+    type: application
+    platform: iOS
+    sources: Sources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: U30 LAN
+        UILaunchScreen: {}
+        NSMicrophoneUsageDescription: 通话时向已配对网关发送麦克风音频。
+        NSLocalNetworkUsageDescription: 连接同一 Wi-Fi 网络内的 U30 Pro 语音短信网关。
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.u30lan.client
+        TARGETED_DEVICE_FAMILY: 1
+        CODE_SIGN_STYLE: Automatic
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1

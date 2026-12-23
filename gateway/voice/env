@@ -1,0 +1,3 @@
+export ANDROID_ROOT=/system ANDROID_DATA=/data ANDROID_ART_ROOT=/apex/com.android.art ANDROID_I18N_ROOT=/apex/com.android.i18n ANDROID_TZDATA_ROOT=/apex/com.android.tzdata ANDROID_RUNTIME_ROOT=/apex/com.android.runtime ANDROID_STORAGE=/storage
+while read -r directive key value; do case "$key" in BOOTCLASSPATH|DEX2OATBOOTCLASSPATH|SYSTEMSERVERCLASSPATH) export "$key=$value";; esac; done </data/system/environ/classpath
+export CLASSPATH=/data/adb/u30-lan/router.jar

@@ -1,0 +1,35 @@
+name: Offline checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: python3 -m unittest discover -s tests -v
+      - run: |
+          sh gateway/voice/build.sh
+          sh device/ims/build.sh
+          chmod 700 "$RUNNER_TEMP"
+          printf '%s\n' ci-only-build-pass > "$RUNNER_TEMP/password"
+          keytool -genkeypair -alias ci -keystore "$RUNNER_TEMP/signing.jks" -storepass:file "$RUNNER_TEMP/password" -keypass:file "$RUNNER_TEMP/password" -keyalg RSA -keysize 2048 -validity 3 -dname 'CN=CI build only'
+          export SMS_KEYSTORE="$RUNNER_TEMP/signing.jks" SMS_PASSWORD_FILE="$RUNNER_TEMP/password"
+          sh gateway/voice/sender/build.sh
+          sh device/overlay/build.sh
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - working-directory: app/ios
+        run: |
+          xcodegen generate
+          xcodebuild -project U30LAN.xcodeproj -scheme U30LAN -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath .derived build

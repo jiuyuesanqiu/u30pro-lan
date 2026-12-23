@@ -1,0 +1,4 @@
+# Required: set to the current default voice subscription ID and SIM operator numeric.
+# Use the device preflight and verify the SIM in slot 0; do not guess.
+subscriptionId=
+operator=

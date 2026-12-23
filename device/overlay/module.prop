@@ -1,0 +1,6 @@
+id=u30lanvoicecapable
+name=U30 Pro voice capability
+version=1.0
+versionCode=1
+author=U30 Pro LAN contributors
+description=Enable the Android voice capability resource for the built-in dialer.
