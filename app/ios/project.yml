@@ -26,8 +26,19 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: 1
         CODE_SIGN_STYLE: Automatic
-        MARKETING_VERSION: 0.2.0
-        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 0.2.1
+        CURRENT_PROJECT_VERSION: 2
+  U30LANUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: UITests
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: org.u30lan.client.uitests
+        TEST_TARGET_NAME: U30LAN
+    dependencies:
+      - target: U30LAN
 schemes:
   U30LAN:
     build:
@@ -35,3 +46,6 @@ schemes:
         U30LAN: all
     run:
       config: Debug
+    test:
+      targets:
+        - U30LANUITests
