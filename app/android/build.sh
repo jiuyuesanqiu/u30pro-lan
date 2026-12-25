@@ -20,15 +20,24 @@ if [ -z "${ANDROID_KEYSTORE:-}" ] && [ -z "${ANDROID_PASSWORD_FILE:-}" ]; then
     fi
 fi
 [ -r "${ANDROID_KEYSTORE:?}" ] && [ -r "${ANDROID_PASSWORD_FILE:?}" ] || { echo 'Check signing key and password file' >&2; exit 1; }
-qr=out/zxing.jar
-if [ ! -f "$qr" ]; then
-    curl --fail --location --retry 2 --max-time 60 \
-        'https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar' -o "$qr.tmp"
-    mv "$qr.tmp" "$qr"
-fi
-printf '%s  %s\n' 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82 "$qr" | shasum -a 256 -c -
 tmp=$(mktemp -d out/tmp.XXXXXXXX)
 trap 'rm -rf "$tmp"' EXIT
+qr=out/zxing.jar
+artifact=com/google/zxing/core/3.5.3/core-3.5.3.jar
+verify_zxing() {
+    printf '%s  %s\n' 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82 "$1" | shasum -a 256 -c - >/dev/null
+}
+if [ ! -f "$qr" ] || ! verify_zxing "$qr"; then
+    # Maven Central may rate-limit shared CI addresses. Only cache verified bytes.
+    for base in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+        if curl -fsSL --proto '=https' --connect-timeout 8 --max-time 45 "$base/$artifact" -o "$tmp/qr.jar" &&
+            verify_zxing "$tmp/qr.jar"; then
+            mv "$tmp/qr.jar" "$qr"
+            break
+        fi
+    done
+    [ -f "$qr" ] && verify_zxing "$qr" || { echo "无法下载并验证 ZXing 3.5.3，请检查网络后重试。" >&2; exit 1; }
+fi
 "$bt/aapt2" compile --dir res -o "$tmp/res.zip"
 "$bt/aapt2" link -o "$tmp/base.apk" -I "$a" --manifest AndroidManifest.xml -A assets "$tmp/res.zip"
 javac --release 8 -encoding UTF-8 -classpath "$a:$qr" -d "$tmp/classes" src/*.java
