@@ -4,13 +4,45 @@ private func timestamp(_ ms: Int) -> String {
     let date = Date(timeIntervalSince1970: Double(ms) / 1000)
     let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "zh_CN")))
     if Calendar.current.isDateInToday(date) { return time }
-    if Calendar.current.isDateInYesterday(date) { return "昨天 " + time }
-    return date.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN"))) + " " + time
+    if Calendar.current.isDateInYesterday(date) { return "昨天" }
+    return date.formatted(.dateTime.year().month().day().locale(Locale(identifier: "zh_CN")))
+}
+
+private struct Avatar: View {
+    var size: CGFloat = 46
+    var body: some View {
+        Image(systemName: "person.fill")
+            .font(.system(size: size * 0.60))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Color(uiColor: .systemGray2).gradient, in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+private struct EmptyHistory: View {
+    @EnvironmentObject private var model: LanModel
+    let title: String
+    let icon: String
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: icon)
+        } actions: {
+            if !model.preview && !model.ready {
+                Button(model.deviceLabel) { model.showingDevice = true }
+            }
+        }
+    }
 }
 
 struct CallsView: View {
     @EnvironmentObject private var model: LanModel
     @EnvironmentObject private var link: U30Link
+    @State private var missed = false
+    @State private var smsPeer: String?
+    private var rows: [U30CallRow] { missed ? model.calls.filter { $0.type == 3 } : model.calls }
+
     private func direction(_ type: Int) -> String {
         switch type {
         case 1: "呼入"
@@ -21,37 +53,55 @@ struct CallsView: View {
         default: "已转接"
         }
     }
+
     var body: some View {
         List {
             if link.callsFailed { Label("通话记录同步失败，正在重试", systemImage: "exclamationmark.circle").font(.footnote) }
-            ForEach(model.calls, id: \.id) { row in
-                Button {
-                    model.number = row.peer.hasPrefix("+86") ? String(row.peer.dropFirst(3)) : row.peer
-                    model.tab = 0
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: row.type == 2 ? "phone.arrow.up.right" : "phone.arrow.down.left")
-                            .font(.title3).frame(width: 42, height: 42)
-                            .background((row.type == 3 ? Color.red : Color.lagoon).opacity(0.10), in: Circle())
-                            .foregroundStyle(row.type == 3 ? .red : Color.lagoon)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(row.peer.isEmpty ? "未知号码" : row.peer).font(.headline)
-                                .foregroundStyle(row.type == 3 ? .red : Color.primary)
-                            Text(direction(row.type) + (row.seconds > 0 ? " · " + String(format: "%02d:%02d", row.seconds / 60, row.seconds % 60) : ""))
-                                .font(.subheadline).foregroundStyle(.secondary)
+            ForEach(rows, id: \.id) { row in
+                HStack(spacing: 12) {
+                    Button { model.requestCall(row.peer) } label: {
+                        HStack(spacing: 12) {
+                            Avatar()
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(row.peer.isEmpty ? "未知号码" : row.peer).font(.headline)
+                                    .lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(row.type == 3 ? .red : Color.primary)
+                                HStack(spacing: 4) {
+                                    Image(systemName: row.type == 2 ? "phone.arrow.up.right.fill" : "phone.arrow.down.left.fill")
+                                        .font(.caption)
+                                    Text(direction(row.type))
+                                    if row.seconds > 0 { Text(String(format: "%d:%02d", row.seconds / 60, row.seconds % 60)) }
+                                }.font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            Text(timestamp(row.at)).font(.subheadline).foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Text(timestamp(row.at)).font(.caption).foregroundStyle(.secondary)
-                    }.padding(.vertical, 6)
-                }.disabled(row.peer.isEmpty).accessibilityHint("填入拨号盘")
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain).disabled(row.peer.isEmpty).accessibilityHint("回拨")
+                    if !row.peer.isEmpty {
+                        Button { smsPeer = row.peer } label: {
+                            Image(systemName: "message").font(.title3)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }.buttonStyle(.borderless).accessibilityLabel("发短信给 \(row.peer)")
+                    }
+                }.padding(.vertical, 4)
             }
         }
         .listStyle(.plain)
         .overlay {
-            if model.calls.isEmpty && !link.callsFailed {
-                ContentUnavailableView("暂无通话记录", systemImage: "clock", description: Text("连接设备后，通话记录会自动同步。"))
+            if rows.isEmpty && !link.callsFailed {
+                EmptyHistory(title: missed ? "暂无未接来电" : "暂无通话记录", icon: "clock")
             }
-        }.navigationTitle("通话记录")
+        }
+        .navigationTitle("通话记录")
+        .navigationDestination(item: $smsPeer) { Conversation(peer: $0) }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("通话类型", selection: $missed) {
+                    Text("全部").tag(false)
+                    Text("未接").tag(true)
+                }.pickerStyle(.segmented).frame(width: 174)
+            }
+        }
     }
 }
 
@@ -71,22 +121,24 @@ struct MessagesView: View {
                 NavigationLink {
                     Conversation(peer: row.peer)
                 } label: {
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack {
-                            Text(row.peer.isEmpty ? "未知号码" : row.peer).font(.headline)
-                            Spacer()
-                            Text(timestamp(row.at)).font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        Avatar(size: 50)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(row.peer.isEmpty ? "未知号码" : row.peer).font(.headline)
+                                Spacer()
+                                Text(timestamp(row.at)).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Text((row.type == 5 ? "发送失败 · " : "") + row.body)
+                                .lineLimit(2).font(.subheadline).foregroundStyle(.secondary)
                         }
-                        Text((row.type == 5 ? "发送失败 · " : "") + row.body).lineLimit(2).foregroundStyle(.secondary)
-                    }.padding(.vertical, 7)
+                    }.padding(.vertical, 6)
                 }
             }
         }
         .listStyle(.plain)
         .overlay {
-            if model.inbox.isEmpty && !link.inboxFailed {
-                ContentUnavailableView("暂无短信", systemImage: "message", description: Text("点右上角写短信。"))
-            }
+            if model.inbox.isEmpty && !link.inboxFailed { EmptyHistory(title: "暂无短信", icon: "message") }
         }
         .navigationTitle("短信")
         .toolbar {
@@ -121,7 +173,11 @@ private struct Conversation: View {
             }
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 16) {
+                    LazyVStack(spacing: 6) {
+                        if let first = messages.first {
+                            Text(Date(timeIntervalSince1970: Double(first.at) / 1000), format: .dateTime.month().day().hour().minute())
+                                .font(.caption).foregroundStyle(.secondary).padding(.bottom, 6)
+                        }
                         ForEach(messages, id: \.id) { row in
                             bubble(row).id(row.id)
                         }
@@ -133,20 +189,21 @@ private struct Conversation: View {
                 }
             }
             if !result.isEmpty { Text(result).font(.footnote).foregroundStyle(.secondary) }
-            HStack(alignment: .bottom, spacing: 12) {
-                TextField("输入短信", text: $draft, axis: .vertical).lineLimit(1...6)
-                    .padding(.horizontal, 14).padding(.vertical, 11)
-                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 22))
+            HStack(alignment: .bottom, spacing: 4) {
+                TextField("短信", text: $draft, axis: .vertical).lineLimit(1...6)
+                    .padding(.leading, 14).padding(.vertical, 10)
                     .disabled(model.sending)
                 Button {
                     if model.preview { result = "体验模式不会发送短信。"; return }
+                    guard model.ready else { model.showingDevice = true; return }
                     confirm = true
                 } label: {
                     if model.sending { ProgressView().frame(width: 44, height: 44) }
-                    else { Image(systemName: "arrow.up.circle.fill").font(.system(size: 38)).frame(width: 44, height: 44) }
+                    else { Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).frame(width: 44, height: 44) }
                 }.accessibilityLabel("发送")
-                    .disabled((!model.preview && !model.ready) || target.isEmpty || draft.isEmpty)
-            }.padding(.horizontal, 16).padding(.bottom, 8)
+                    .disabled(model.sending || target.isEmpty || draft.isEmpty)
+            }.overlay(RoundedRectangle(cornerRadius: 23).stroke(Color(uiColor: .separator), lineWidth: 0.7))
+                .padding(.horizontal, 16).padding(.bottom, 8)
         }
         .navigationTitle(peer == nil && sentTo == nil ? "新短信" : (target.isEmpty ? "未知号码" : target))
         .navigationBarTitleDisplayMode(.inline).toolbar(.hidden, for: .tabBar)
@@ -173,8 +230,8 @@ private struct Conversation: View {
         return VStack(alignment: sent ? .trailing : .leading, spacing: 6) {
             Text(row.body).textSelection(.enabled).padding(.vertical, 10).padding(.horizontal, 14)
                 .foregroundStyle(sent ? .white : Color.primary)
-                .background(sent ? Color.action : Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 19))
-            Text((row.type == 5 ? "发送失败 · " : "") + timestamp(row.at)).font(.caption).foregroundStyle(.secondary)
+                .background(sent ? Color(uiColor: .systemBlue) : Color(uiColor: .systemGray5), in: RoundedRectangle(cornerRadius: 19))
+            if row.type == 5 { Text("发送失败").font(.caption).foregroundStyle(.red) }
         }
         .padding(sent ? .leading : .trailing, 48).frame(maxWidth: .infinity, alignment: sent ? .trailing : .leading)
     }

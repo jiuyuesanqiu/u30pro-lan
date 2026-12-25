@@ -1,14 +1,14 @@
 # U30 Pro LAN
 
-手机连上中兴 U30 Pro（MU5358）的热点，就可以通过设备里的 SIM 卡打接电话、查看通话记录、收发短信。Android 和 iPhone 客户端都只连接本地网关，无需账号或云服务器。
+在局域网内用中兴 U30 Pro（MU5358）的 SIM 卡接打电话、看通话记录、收发短信。手机直连 U30 的 Wi-Fi 热点，无需账号或云服务器。
 
-<img src="docs/screens/ios.png" height="390" alt="iPhone 首次连接"> <img src="docs/screens/android.png" height="390" alt="Android 离线拨号盘">
+<img src="docs/screens/ios.png" height="390" alt="iPhone 拨号盘"> <img src="docs/screens/android.png" height="390" alt="Android 通话记录"> <img src="docs/screens/sms.png" height="390" alt="Android 短信会话">
 
 ## 先在手机上打开
 
 [下载预览版](https://github.com/jiuyuesanqiu/u30pro-lan/releases) · [安装网关与排错](docs/INSTALL.md) · [局域网协议](docs/PROTOCOL.md)
 
-打开应用，点 **体验界面**。没有 U30 也能使用拨号盘、查看示例通话记录和短信。体验模式不会连接网关、拨出电话或发送短信。
+打开就是拨号盘。没有 U30 时，点上方的 **连接 U30 Pro → 离线体验**，即可查看示例通话记录和短信。体验模式不会连接网关、拨出电话或发送短信。
 
 从源码开始，在 macOS 或 Linux 终端执行以下命令。需要 Git 和 Python 3.9+。
 
@@ -31,7 +31,7 @@ cd u30pro-lan
 
 1. 备份设备，开启热点，用 USB 连接电脑，授权 ADB 和 root。首次安装需要 Android 构建工具和 ADB，即使用的是 iPhone。
 2. 执行 `./u30 setup`。核对检测到的订阅与运营商，确认设备空闲且没有其他网关后输入 `INSTALL`。向导自动签名、生成证书、配置线路、安装网关并生成本地配对页。
-3. 手动重启 U30 Pro，手机连接它的 Wi-Fi。网关首次启动后 15 分钟内，在 App 中扫码或粘贴配对码。每台网关只绑定一部手机，成功后删除配对页。
+3. 手动重启 U30 Pro，手机连接它的 Wi-Fi。网关首次启动后 15 分钟内，点拨号盘上方的 **连接 U30 Pro**，扫码或粘贴配对码。每台网关只绑定一部手机，成功后删除配对页。
 
 首次安装才需要电脑。日常使用保持 App 在前台并允许麦克风和本地网络访问。通话和短信可能产生运营商费用。**不能用于紧急呼叫**，不保证锁屏或后台来电。新组合已做模拟器与离线测试，实机通话、双向音频、短信及重启恢复尚待验证。
 
@@ -40,4 +40,5 @@ cd u30pro-lan
 - [Android 原生客户端](app/android) · [SwiftUI 客户端](app/ios) · [网关](gateway/voice) · [设备配置](device)
 - `./u30 gateway` 仅构建设备组件。构建不会连接硬件，CI 不触发真实通话或短信。
 - Android 构建后运行 `sh app/android/test.sh` 和 `python3 -m unittest discover -s tests -v`。Mac 上另运行 `sh app/ios/test.sh`，协议互测需要 JDK 17。
+- 界面测试使用模拟器。Android 安装后在未配对的空拨号盘运行 `python3 tests/android_ui.py emulator-5554`（替换为实际模拟器序列号）。iOS 在 Xcode 选择 iPhone 模拟器，按 ⌘U。
 - [MIT](LICENSE)。Android 扫码使用 [ZXing Core 3.5.3](app/android/assets/NOTICE.txt)（Apache-2.0），配对页使用 [Nayuki QR Code generator 1.8.0](tools/qrcodegen.py)（MIT）。不分发原厂固件或个人密钥。

@@ -12,15 +12,46 @@ import android.view.inputmethod.*;
 import android.widget.*;
 
 abstract class Screen extends Activity {
-    static final int INK = 0xff142828, GREY = 0xff5c6c71, TEAL = 0xff007c71,
-        WHITE = Color.WHITE, LIGHT = 0xfff1f5f6, MINT = 0xffdef5ef, RED = 0xffc83240;
+    static final int WHITE = Color.WHITE, CLEAR = Color.TRANSPARENT;
+    int INK, GREY, BG, BLUE, KEY, LIGHT, LINE, GREEN, RED, BAR;
+    boolean dark;
+    void palette() {
+        dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        INK = dark ? WHITE : Color.BLACK;
+        GREY = dark ? 0xffa4a4ab : 0xff76767c;
+        BG = dark ? Color.BLACK : WHITE;
+        BLUE = dark ? 0xff0a84ff : 0xff007aff;
+        KEY = dark ? 0xff333335 : 0xffededf0;
+        LIGHT = dark ? 0xff29292c : 0xfff2f2f7;
+        LINE = dark ? 0xff37373c : 0xffd9d9de;
+        GREEN = dark ? 0xff30d158 : 0xff34c759;
+        RED = dark ? 0xffff453a : 0xffff3b30;
+        BAR = dark ? 0xfa1e1e20 : 0xfaffffff;
+    }
+    void backdrop(boolean calling) {
+        if (calling) {
+            root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xff39465c,0xff212738,0xff14171e}));
+        } else root.setBackgroundColor(BG);
+        boolean light = !calling && !dark;
+        Window w = getWindow();
+        w.setStatusBarColor(calling ? 0xff39465c : BG);
+        w.setNavigationBarColor(calling ? 0xff14171e : BG);
+        if (Build.VERSION.SDK_INT >= 30) {
+            int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (w.getInsetsController()!=null) w.getInsetsController().setSystemBarsAppearance(light?mask:0,mask);
+        } else {
+            root.setSystemUiVisibility(light ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+        }
+    }
     static final int FULL = -1, WRAP = -2;
     LinearLayout root;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         root = column();
-        root.setBackgroundColor(WHITE);
+        palette();
         root.setOnApplyWindowInsetsListener((v,insets) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets edge = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -69,7 +100,7 @@ abstract class Screen extends Activity {
         return bg;
     }
     void click(View v,int color,int radius,Runnable run) {
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x2500524A),
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark?0x30ffffff:0x21000000),
             shape(color,radius),shape(WHITE,radius)));
         v.setOnClickListener(t -> run.run());
         v.setFocusable(true);
@@ -85,10 +116,10 @@ abstract class Screen extends Activity {
         v.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         return v;
     }
-    TextView bold(TextView v) { v.setTypeface(Typeface.DEFAULT_BOLD); return v; }
+    TextView bold(TextView v) { v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL)); return v; }
     TextView button(String text,int color,int bg,Runnable run) {
         TextView b = bold(label(text,16,color));
-        click(b,bg,16,run);
+        click(b,bg,28,run);
         pad(b,14,12);
         b.setMinHeight(dp(50));
         return b;
@@ -115,8 +146,14 @@ abstract class Screen extends Activity {
         return v;
     }
     void toast(String text) { Toast.makeText(this,text,Toast.LENGTH_LONG).show(); }
+    private AlertDialog confirmation;
+    void dismissConfirmation() {
+        if (confirmation!=null) confirmation.dismiss();
+        confirmation=null;
+    }
     void confirm(String title,String text,String action,Runnable run) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(text).setNegativeButton("取消",null)
+        dismissConfirmation();
+        confirmation=new AlertDialog.Builder(this,dark?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert).setTitle(title).setMessage(text).setNegativeButton("取消",null)
             .setPositiveButton(action,(d,w)->run.run()).show();
     }
     void hideIM() {

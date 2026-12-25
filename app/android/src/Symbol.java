@@ -4,81 +4,120 @@ import android.content.Context;
 import android.graphics.*;
 import android.view.View;
 
+/** A small set of scalable glyphs, drawn on a shared 24-unit grid. */
 final class Symbol extends View {
     private final String name;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+
     Symbol(Context context,String name,int color) {
         super(context);
         this.name = name;
         p.setColor(color);
-        p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
-        p.setStrokeWidth(1.8f);
     }
+    private void line(Canvas c, float x,float y,float u,float v) { c.drawLine(x,y,u,v,p); }
     @Override protected void onDraw(Canvas c) {
         float s = Math.min(getWidth(), getHeight()) / 24f;
         c.translate((getWidth()-24*s)/2,(getHeight()-24*s)/2);
         c.scale(s,s);
+        path.rewind();
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2);
         switch(name) {
             case "dial":
                 p.setStyle(Paint.Style.FILL);
-                for(int y=5;y<=19;y+=7) for(int x=5;x<=19;x+=7) c.drawCircle(x,y,2,p);
+                for(int y=5;y<=19;y+=7) for(int x=5;x<=19;x+=7) c.drawCircle(x,y,2.7f,p);
                 break;
             case "history":
-                c.drawCircle(12,12,9,p);
-                c.drawLine(12,6,12,12,p);
-                c.drawLine(12,12,16,14,p);
+                p.setStyle(Paint.Style.FILL);
+                path.addCircle(12,12,10.5f,Path.Direction.CW);
+                Path hands = new Path(), cutout=new Path();
+                hands.moveTo(12,5.5f); hands.lineTo(12,12); hands.lineTo(16.2f,14.6f);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1.85f);
+                p.getFillPath(hands,cutout);
+                path.op(cutout,Path.Op.DIFFERENCE);
+                p.setStyle(Paint.Style.FILL);
+                c.drawPath(path,p);
                 break;
             case "sms":
-                Path bubble = new Path();
-                bubble.moveTo(4,21);
-                bubble.lineTo(5,17);
-                bubble.cubicTo(-2,8,6,3,12,3);
-                bubble.cubicTo(25,3,25,19,12,19);
-                bubble.lineTo(9,18.5f);
-                bubble.close();
-                c.drawPath(bubble,p);
-                c.drawLine(8,10,16,10,p);
-                c.drawLine(8,13.5f,13,13.5f,p);
+                p.setStyle(Paint.Style.FILL);
+                path.moveTo(4,22); path.quadTo(6,20,5.5f,18.5f);
+                path.cubicTo(-3,13,1,2.2f,12,2.2f);
+                path.cubicTo(27,2.2f,27,20.5f,12,20.5f);
+                path.lineTo(9.5f,20.2f); path.quadTo(7,22,4,22);
+                c.drawPath(path,p);
                 break;
             case "wifi":
-                for(float r: new float[]{16,11,6}) c.drawArc(12-r,20-r,12+r,20+r,-131,82,false,p);
-                c.drawCircle(12,20,0.7f,p);
-                break;
-            case "paste":
-                c.drawRoundRect(4,4,20,22,2,2,p);
-                c.drawRoundRect(9,2,15,6,1,1,p);
-                c.drawLine(8,11,16,11,p); c.drawLine(8,15,14,15,p);
-                break;
-            case "qr":
-                c.drawRect(3,3,10,10,p); c.drawRect(14,3,21,10,p); c.drawRect(3,14,10,21,p);
-                c.drawLine(14,14,17,14,p); c.drawLine(17,14,17,17,p);
-                c.drawLine(14,18,14,21,p); c.drawLine(18,21,21,21,p); c.drawPoint(21,15,p);
+                p.setStrokeWidth(2.7f);
+                for(float r: new float[]{15,10,5}) c.drawArc(12-r,20-r,12+r,20+r,-131,82,false,p);
+                p.setStyle(Paint.Style.FILL); c.drawCircle(12,19.7f,1.7f,p);
                 break;
             case "scan":
                 for(int i=0;i<4;i++) {
-                    c.drawLine(3,3,9,3,p); c.drawLine(3,3,3,9,p); c.rotate(90,12,12);
+                    line(c,3,3,8,3); line(c,3,3,3,8); c.rotate(90,12,12);
                 }
-                c.drawLine(6,12,18,12,p);
+                for(int x=7;x<=17;x+=5) for(int y=7;y<=17;y+=5) c.drawPoint(x,y,p);
                 break;
             case "delete":
-                Path d = new Path();
-                d.moveTo(2,12); d.lineTo(8,5); d.lineTo(22,5); d.lineTo(22,19); d.lineTo(8,19); d.close();
-                c.drawPath(d,p);
-                c.drawLine(12,9,18,15,p); c.drawLine(12,15,18,9,p);
+                p.setStrokeWidth(1.65f);
+                path.moveTo(1,12); path.lineTo(7,5); path.lineTo(20,5);
+                path.quadTo(23,5,23,8); path.lineTo(23,16); path.quadTo(23,19,20,19);
+                path.lineTo(7,19); path.close();
+                c.drawPath(path,p);
+                line(c,11.5f,9,17.5f,15); line(c,11.5f,15,17.5f,9);
                 break;
-            case "logo":
-                c.drawLine(16,3,21,8,p); c.drawLine(14,7,17,10,p); c.drawPoint(13,12,p);
-            case "end":
-                if ("end".equals(name)) c.rotate(135,12,12);
-            case "phone":
+            case "avatar":
                 p.setStyle(Paint.Style.FILL);
-                Path h = new Path();
-                h.moveTo(4,2); h.lineTo(8,2); h.lineTo(10,8); h.lineTo(7.5f,11);
-                h.quadTo(9.5f,14.5f,13,16.5f); h.lineTo(16,14); h.lineTo(22,16);
-                h.lineTo(22,20); h.quadTo(22,22,20,22); h.quadTo(4,20,2,4); h.quadTo(2,2,4,2);
-                c.drawPath(h,p);
+                c.drawCircle(12,8,4.5f,p);
+                path.moveTo(3,21); path.cubicTo(3,12,21,12,21,21);
+                path.quadTo(12,23,3,21);
+                c.drawPath(path,p);
+                break;
+            case "edit":
+                p.setStrokeWidth(1.9f);
+                path.moveTo(12,4); path.lineTo(6,4); path.quadTo(3,4,3,7);
+                path.lineTo(3,18); path.quadTo(3,21,6,21); path.lineTo(17,21);
+                path.quadTo(20,21,20,18); path.lineTo(20,12);
+                c.drawPath(path,p);
+                p.setStrokeWidth(3); line(c,10,14,18,6); line(c,20.5f,3.5f,21,3);
+                break;
+            case "back":
+            case "next":
+                if (name.equals("next")) c.rotate(180,12,12);
+                p.setStrokeWidth(2.6f);
+                line(c,15,4,7,12); line(c,7,12,15,20);
+                break;
+            case "close":
+                p.setStrokeWidth(2.4f);
+                line(c,5,5,19,19); line(c,19,5,5,19);
+                break;
+            case "send":
+                p.setStrokeWidth(3);
+                line(c,12,5,12,20); line(c,5,11,12,4); line(c,12,4,19,11);
+                break;
+            case "mic":
+                c.drawRoundRect(9,2,15,14,3,3,p);
+                c.drawArc(5,5,19,18,0,180,false,p); line(c,12,18,12,22); line(c,3,3,21,21);
+                break;
+            case "speaker":
+                p.setStyle(Paint.Style.FILL);
+                path.moveTo(2,9); path.lineTo(6,9); path.lineTo(12,4); path.lineTo(12,20);
+                path.lineTo(6,15); path.lineTo(2,15); path.close(); c.drawPath(path,p);
+                p.setStyle(Paint.Style.STROKE);
+                c.drawArc(8,7,18,17,-55,110,false,p); c.drawArc(4,3,22,21,-55,110,false,p);
+                break;
+            case "end":
+            case "phone":
+                if ("end".equals(name)) c.rotate(135,12,12);
+                p.setStyle(Paint.Style.FILL);
+                path.moveTo(2,4); path.quadTo(5,0,7,2.5f); path.lineTo(10,6.5f);
+                path.quadTo(11,8,9,10); path.quadTo(8,11,11,14);
+                path.quadTo(13,16,14,15); path.quadTo(16,13,18,14.5f);
+                path.lineTo(22,17.5f); path.quadTo(24,20,20,22);
+                path.cubicTo(14,25,-1,10,2,4); c.drawPath(path,p);
                 break;
         }
     }

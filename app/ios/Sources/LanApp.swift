@@ -9,7 +9,11 @@ final class LanModel: ObservableObject {
     @Published private(set) var preview = false
     @Published private(set) var fingerprint = ""
     @Published private(set) var certificate = ""
-    @Published var tab = 0
+    enum Tab { case calls, dial, messages }
+    @Published var tab: Tab = .dial
+    @Published var showingDevice = false
+    @Published var verifyingCall = false
+    private(set) var destination = ""
     @Published var number = ""
     @Published var notice = ""
     @Published private(set) var inbox: [U30InboxRow] = []
@@ -44,6 +48,9 @@ final class LanModel: ObservableObject {
         }
         link.audio = { [weak self] data in self?.audio?.play(data) }
         #if DEBUG
+        #if targetEnvironment(simulator)
+        if CommandLine.arguments.contains("-offlineUITest") { return }
+        #endif
         if CommandLine.arguments.contains("-preview") {
             showPreview()
             return
@@ -81,8 +88,11 @@ final class LanModel: ObservableObject {
         revision += 1
         if paired && !preview { UserDefaults.standard.removeObject(forKey: Self.preference) }
         link.configure(nil, secret: nil)
-        tab = 0
-        number = ""
+        if !pairing {
+            tab = .dial
+            number = ""
+        }
+        showingDevice = false
         notice = ""
         certificate = ""
         paired = false
@@ -94,6 +104,7 @@ final class LanModel: ObservableObject {
 
     func showPreview() {
         guard !paired, !pairing else { return }
+        showingDevice = false
         preview = true
         notice = ""
         func ago(_ minutes: Int) -> Int { Int(Date().timeIntervalSince1970 - Double(minutes * 60)) * 1000 }
@@ -125,6 +136,32 @@ final class LanModel: ObservableObject {
     }
 
     var ready: Bool { !preview && link.canDial && !link.inCall && !sending }
+
+    var deviceLabel: String {
+        if preview { return "离线体验" }
+        if !paired && !pairing { return "连接 U30 Pro" }
+        if link.exhausted { return "重连" }
+        return link.state == "idle" && sim != .absent ? "U30 Pro" : status
+    }
+
+    // Only request confirmation while connected. Never queue a call across pairing.
+    func requestCall(_ value: String) {
+        guard !preview else { notice = "离线体验不会拨打电话。"; return }
+        guard ready else { showingDevice = true; return }
+        guard !value.isEmpty else {
+            if let previous = calls.first(where: { $0.type == 2 && !$0.peer.isEmpty }) {
+                number = Self.localNumber(previous.peer)
+            } else { notice = "请先输入号码。" }
+            return
+        }
+        destination = Self.localNumber(value)
+        verifyingCall = true
+    }
+
+    static func localNumber(_ number: String) -> String {
+        let compact = number.filter { !$0.isWhitespace && !"()-".contains($0) }
+        return compact.hasPrefix("+86") ? String(compact.dropFirst(3)) : compact
+    }
 
     func placeCall(_ peer: String) async {
         guard ready else { return }
@@ -162,13 +199,17 @@ final class LanModel: ObservableObject {
     }
 
     private func event(_ state: String) {
+        if state != "idle" { verifyingCall = false }
         if pairing && ["idle", "busy", "nosim", "ring"].contains(state) {
             pairing = false
             paired = true
+            showingDevice = false
             UserDefaults.standard.set(certificate, forKey: Self.preference)
         }
         switch state {
-        case "ring": callTitle = "未知号码"
+        case "ring":
+            showingDevice = false
+            callTitle = "未知号码"
         case "active":
             guard link.inCall, audio == nil else { return }
             started = .now
@@ -219,7 +260,7 @@ struct U30LANApp: App {
                 .environmentObject(model)
                 .environmentObject(model.link)
                 .environment(\.locale, Locale(identifier: "zh_CN"))
-                .tint(.lagoon)
+                .tint(Color(uiColor: .systemBlue))
                 .onChange(of: scene) { _, phase in
                     if !model.preview && phase != .inactive { model.link.refresh(phase == .active) }
                 }

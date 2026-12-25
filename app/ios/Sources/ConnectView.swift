@@ -2,78 +2,57 @@ import SwiftUI
 import VisionKit
 import AVFoundation
 
-extension Color {
-    static let lagoon = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ?
-            UIColor(red: 0.26, green: 0.85, blue: 0.76, alpha: 1) :
-            UIColor(red: 0, green: 124/255, blue: 113/255, alpha: 1)
-    })
-    static let action = Color(red: 0, green: 124/255, blue: 113/255)
-}
-
-struct ActionStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .foregroundStyle(.white)
-            .background(Color.action, in: RoundedRectangle(cornerRadius: 17))
-            .opacity(configuration.isPressed ? 0.74 : 1)
-    }
-}
-
 struct ConnectView: View {
     @EnvironmentObject private var model: LanModel
     @EnvironmentObject private var link: U30Link
     @State private var manual = false
     @State private var scanning = false
+    @State private var confirm = false
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 28)
-                    ZStack {
-                        Circle().fill(Color.lagoon.opacity(0.05))
-                        Circle().fill(Color.lagoon.opacity(0.08)).padding(21)
-                        Circle().fill(Color.action.gradient).padding(43)
-                        Image(systemName: "phone.connection.fill")
-                            .font(.system(size: 42, weight: .medium)).foregroundStyle(.white)
+        NavigationStack {
+            List {
+                if model.preview {
+                    Section {
+                        Button("退出体验") { model.disconnect() }
+                    } header: {
+                        Text("体验模式不会连接设备、拨打电话或发送短信。")
                     }
-                    .frame(width: 178, height: 178)
-                    .accessibilityHidden(true)
-                    Text("连接 U30 Pro").font(.largeTitle.bold()).padding(.top, 20)
-                    Text("用设备里的 SIM 卡打电话、收发短信")
-                        .foregroundStyle(.secondary).padding(.top, 10)
-                    Spacer(minLength: 38)
-                    if model.pairing {
+                } else if model.paired {
+                    device
+                } else if model.pairing {
+                    Section {
                         if link.exhausted {
-                            Label("暂时无法配对", systemImage: "wifi.exclamationmark").font(.headline)
-                            Text("请确认已连接 U30 Pro 热点，允许访问本地网络，且网关已启动。若配对码已失效，请重新生成。")
-                                .foregroundStyle(.secondary).padding(.vertical, 16)
-                            Button("重新连接") { link.retry() }.buttonStyle(ActionStyle())
+                            Text("无法配对。请检查热点、本地网络权限和网关，或重新生成配对码。")
+                            Button("重试") { link.retry() }
                         } else {
-                            ProgressView().controlSize(.large)
-                            Text("正在验证设备…").padding(.top)
+                            HStack { ProgressView(); Text("正在验证设备…") }
                         }
-                        Button("取消配对") { model.disconnect() }.padding(.vertical, 24)
-                    } else {
-                        VStack(alignment: .leading, spacing: 22) {
-                            instruction("wifi", "连接 U30 Pro 的 Wi-Fi 热点")
-                            instruction("qrcode", "扫描电脑上生成的配对二维码")
-                        }.padding(.bottom, 36)
-                        Button(action: scan) { Label("扫码配对", systemImage: "qrcode.viewfinder") }
-                            .buttonStyle(ActionStyle())
-                        Button("手动输入配对码") { manual = true }.font(.headline).frame(minHeight: 56)
-                        Spacer(minLength: 18)
-                        Button("体验界面") { model.showPreview() }
-                            .foregroundStyle(.secondary).frame(minHeight: 44)
+                        Button("取消配对", role: .destructive) { model.disconnect() }
                     }
-                }.padding(.horizontal, 28).padding(.bottom, 16)
-                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
-                    .multilineTextAlignment(.center)
+                } else {
+                    Section {
+                        Button(action: scan) { Label("扫码配对", systemImage: "qrcode.viewfinder") }
+                        Button { manual = true } label: { Label("手动输入配对码", systemImage: "keyboard") }
+                    } header: {
+                        Text("先连接 U30 Pro 热点，再扫描电脑上的配对码。")
+                            .font(.subheadline).foregroundStyle(Color(uiColor: .label))
+                    }
+                    Button("离线体验") { model.showPreview() }
+                }
+                if !model.notice.isEmpty {
+                    Text(model.notice).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle(model.preview ? "离线体验" : model.paired ? "U30 Pro" : "连接 U30 Pro")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { model.showingDevice = false } label: { Label("关闭", systemImage: "xmark") }
+                }
             }
         }
-        .background(LinearGradient(colors: [Color.lagoon.opacity(0.08), .clear], startPoint: .top, endPoint: .center).ignoresSafeArea())
+        .onDisappear { if !scanning && !manual { model.notice = "" } }
         .sheet(isPresented: $manual) { ManualEntry() }
         .fullScreenCover(isPresented: $scanning) {
             ZStack(alignment: .bottom) {
@@ -89,15 +68,35 @@ struct ConnectView: View {
                     model.notice = "相机暂时不可用，请手动输入配对码。"
                 }.ignoresSafeArea()
                 Button("取消") { scanning = false }
-                    .buttonStyle(.borderedProminent).tint(.action).controlSize(.large).padding()
+                    .buttonStyle(.borderedProminent).controlSize(.large).padding()
             }
         }
     }
 
-    private func instruction(_ icon: String, _ label: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.title3.weight(.semibold)).frame(width: 26).foregroundStyle(Color.lagoon)
-            Text(label).multilineTextAlignment(.leading)
+    @ViewBuilder private var device: some View {
+        Section {
+            LabeledContent("状态", value: model.status)
+            if case .number(let number) = model.sim { LabeledContent("本机号码", value: number) }
+            LabeledContent("网关", value: "192.168.0.1")
+            if link.state.isEmpty { Button("重新连接") { link.retry() } }
+        } footer: {
+            Text("请保持应用在前台以接收来电。不能用于紧急呼叫。")
+        }
+        Section {
+            DisclosureGroup("配对信息") {
+                ForEach(["本机公钥", "网关证书"], id: \.self) { title in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(title).font(.headline)
+                        Text(title == "本机公钥" ? model.fingerprint : model.certificate)
+                            .font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                    }
+                }
+            }
+            Button("移除此设备", role: .destructive) { confirm = true }.disabled(model.sending)
+                .confirmationDialog("将清除本机的连接设置和同步记录。网关上的授权和记录会保留。",
+                                    isPresented: $confirm, titleVisibility: .visible) {
+                    Button("移除此设备", role: .destructive) { model.disconnect() }
+                }
         }
     }
 

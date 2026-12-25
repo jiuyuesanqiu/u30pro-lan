@@ -141,13 +141,20 @@ def pairing_card(directory, cert):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>配对 U30 Pro</title>
-<style>body{{font:17px/1.55 system-ui;color:#142e2b;max-width:27rem;margin:6vh auto;padding:1rem}}
-h1{{font-size:1.8rem}}svg{{display:block;width:min(100%,330px);margin:1rem auto}}
-summary{{color:#007c71;cursor:pointer}}code{{display:block;user-select:all;overflow-wrap:anywhere;padding:1rem;background:#eff6f4}}</style>
+<style>
+:root{{color-scheme:light dark;--blue:#0066d6;--secondary:#606067;--field:#f2f2f7}}
+@media(prefers-color-scheme:dark){{:root{{--blue:#69b2ff;--secondary:#b8b8c0;--field:#262629}}}}
+body{{font:17px/1.55 -apple-system,system-ui,sans-serif;max-width:24rem;margin:4vh auto;padding:1rem;text-align:center}}
+h1{{font-size:2rem;letter-spacing:-.04em;margin:.6rem auto}}
+svg{{display:block;width:min(100%,340px);height:auto;margin:1.25rem auto;border-radius:16px}}
+svg+p{{font-size:15px;color:var(--secondary)}}
+summary{{color:var(--blue);cursor:pointer;padding:.5rem}}
+code{{display:block;user-select:all;overflow-wrap:anywhere;padding:1rem;background:var(--field);border-radius:14px}}
+</style>
 <h1>配对 U30 Pro</h1>
-<p>重启 U30 Pro，手机连接它的热点。在 U30 LAN 中扫描下方二维码。</p>
+<p>重启设备，手机连上它的热点。在拨号盘上方点「连接 U30 Pro」，选择「扫码配对」。</p>
 <svg viewBox="-4 -4 {n+8} {n+8}" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg"><rect x="-4" y="-4" width="100%" height="100%" fill="white"/><path d="{path}"/></svg>
-<p>仅限一台手机，网关首次启动后 15 分钟内有效。请勿分享，成功后删除本文件。</p>
+<p>仅可绑定一部手机，网关首次启动后 15 分钟内有效。请勿分享，配对成功后删除本文件。</p>
 <details><summary>无法扫码？复制配对码</summary><code>{code}</code></details></html>""")
     return digest(token)
 
