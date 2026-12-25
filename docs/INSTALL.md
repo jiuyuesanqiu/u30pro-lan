@@ -1,95 +1,61 @@
-# 从源码构建与配置
+# 安装与排错
 
-**实验版本，仅离线构建已验证。** 目标设备是中兴 U30 Pro（MU5358，Android 15，具备可用 Magisk/root 的设备），默认热点 IPv4 地址为 192.168.0.1/24（br0）。目前只对单 SIM 插槽 0、前台 iPhone 客户端和已有实现支持的中国大陆常见号码提供实验性支持。未知固件、其他地区运营商、后台唤醒、紧急呼叫不在验证范围内。
+只想看界面时，构建一个客户端后点「体验界面」即可。真实通信需要完成网关安装和配对。请先确认有设备备份、可信的本地管理入口和恢复方法。
 
-本项目不提供原厂 ROM、刷机镜像或 root 漏洞工具。开始前应从可信设备资料确认自己的固件与 root 方式，备份设备，保持可用的本地管理入口。不要在已有私有网关、相同语音覆盖模块或正在通话的设备上直接覆盖安装。
+## 构建工具
 
-## 1. 准备构建工具
+- **Android 手机端或网关**需要 macOS 或 Linux、Python 3.9+、JDK 17、Android SDK、OpenSSL、curl、shasum。安装 Android Studio 后，在 SDK Manager 选择 Android SDK Platform 35、Build Tools 35.0.0、Platform Tools。若已安装最新 Command-line Tools，构建命令也会尝试用 sdkmanager 安装缺少的平台和构建工具。按提示查看许可。
+- **iOS 手机端**只需 Mac、Xcode 26 或更新版本和 iOS 17+。直接打开 `app/ios/U30LAN.xcodeproj`。模拟器无需开发团队，真机需在 Signing & Capabilities 里选择自己的 Team 并设置唯一 Bundle ID。工程由 XcodeGen 生成，仅当修改工程结构时需要在 `app/ios` 运行 `xcodegen generate`。
+- **USB 首装**还需 adb、已授权的 root 和支持 Magisk 的 U30 Pro。本仓库不提供 ROM、获取 root 的工具或刷机镜像。
 
-- JDK 17、Android SDK Platform 35 和 Build Tools 35.0.0。
-- Mac、Xcode（包含 iOS SDK）和 XcodeGen；使用自己的 Apple 开发签名。
-- OpenSSL、Python 3、ADB（仅用于本地管理设备）。
-
-在仓库根目录：
+Android SDK 默认查找 `~/Library/Android/sdk`、`~/Android/Sdk` 或常见 Homebrew 安装位置。若安装在别处，请把 `ANDROID_HOME` 设成 SDK 根目录，把 `JAVA_HOME` 设成 JDK 根目录。例如：
 
 ```sh
-export ANDROID_HOME=/path/to/android-sdk
-sh gateway/voice/build.sh
-sh device/ims/build.sh
-python3 -m unittest discover -s tests -v
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
 ```
 
-生成或准备自己长期保管的 APK 签名密钥，不要使用 CI 的临时测试密钥作为长期签名，不要将密码写进项目：
+以下命令在仓库根目录独立执行，按需要选择。
 
 ```sh
-keytool -genkeypair -alias u30lan -keystore /private/path/u30lan.jks -keyalg RSA -keysize 2048 -validity 3650
-export SMS_KEYSTORE=/private/path/u30lan.jks
-export SMS_PASSWORD_FILE=/private/path/password-file
-sh gateway/voice/sender/build.sh
-sh device/overlay/build.sh
-sh device/stage.sh /absolute/path/to/new-staging
+./u30 android           # 已签名 APK，输出至 app/android/out/U30LAN.apk
+./u30 ios               # 在 iPhone 模拟器上启动
+./u30 ios --build-only  # 只构建模拟器应用
+./u30 gateway           # 只构建网关 JAR、IMS JAR、短信 APK 和语音覆盖 APK
 ```
 
-密码文件是在本机私有目录自行创建的单行文件，权限 0600。保留签名密钥以支持以后 APK 更新。
+Android 9+ 可在手机上打开 APK 安装。已授权 ADB 时也可执行 `adb -s 手机序列号 install -r app/android/out/U30LAN.apk`。APK 要装在手机上。iOS 模拟器包不能装到 iPhone。
 
-## 2. 构建 iPhone 客户端及配对
+## 首次安装网关
 
-```sh
-cd app/ios
-xcodegen generate
-open U30LAN.xcodeproj
-```
+1. 确认设备为 MU5358、Android 15、已安装 Magisk，卡槽 0 单 SIM，默认语音订阅对应该卡，热点已开启且 br0 地址是 `192.168.0.1/24`。确认无其他语音模块或网关、无通话。请勿在生产线路上直接试装。
+2. 使用可信 USB 数据线连接 U30 Pro，允许本机 ADB 与 root。执行 `./u30 setup`，多台 USB 设备时用 `./u30 setup --serial 序列号`。若 ADB 不显示 USB 标记，请只连接一台设备。
+3. 核对检测到的语音订阅 ID 和运营商编号。在提示处输入 `INSTALL` 才会构建并写入。安装器复查机型、系统、空闲状态、订阅和已有安装，使用本地生成的网关证书与签名，校验传输文件，安装短信服务并授予 SEND_SMS，安装语音覆盖模块及开机服务，启用下次启动时的网关。不会自动重启、拨号或发短信。
+4. 保存终端显示的本机配对页路径。手动重启 U30 Pro，确认热点恢复、系统识别语音能力、IMS 已注册。用手机连接该热点，在 App 中点「扫码配对」，或在电脑上展开配对页的复制选项，粘贴到手机。iPhone 首次使用请允许本地网络访问。扫码需要相机权限，通话需要麦克风。
+5. 出现「已连接」后删除配对 HTML，勿截图分享。只有持有该二维码并连接热点的人才能进行首次绑定，先完成绑定的手机独占授权。配对码从网关首次启动算起 15 分钟内有效。已过期且尚未绑定时，用同一 USB 管理方式运行 `./u30 renew`，核对设备并输入 `RENEW`，再手动重启、扫码。已绑定的网关拒绝续期。
 
-在 Xcode 中选择自己的开发团队（必要时修改 Bundle ID），构建安装至自己的 iPhone。打开 APP 设置，记录“本机配对指纹”。这只是公钥指纹，私钥不会导出，保存在 iOS Keychain。重新安装或改变 Bundle ID 后，如果 Keychain 密钥变化，需要重新配对。
+签名保存在 `${XDG_DATA_HOME:-$HOME/.local/share}/u30lan/` 下的 `android` 和 `gateway` 目录，配对页位于 `pairing` 子目录。请保护并备份签名和密码，避免将它们放入仓库。也可成对提供 `ANDROID_KEYSTORE`、`ANDROID_PASSWORD_FILE` 或 `SMS_KEYSTORE`、`SMS_PASSWORD_FILE` 的绝对路径。密码文件仅限本人读取。CI 预览 APK 使用临时签名，不保证跨版本覆盖安装。正式配对前建议用自己的签名构建并保留。
 
-在 Mac 上生成网关专用证书（目录必须尚不存在）：
+## 已有设备与旧版客户端
 
-```sh
-sh device/generate-pairing.sh /absolute/private/new-pairing-directory
-```
+- 已手动配置 `iphone.pin` 的网关仍接受对应手机。手机端手动输入网关证书的 SHA-256 标准 Base64 指纹即可。网关文件名沿用旧版，两端使用相同认证协议。请勿将客户端公钥指纹填入网关证书一栏。
+- 在手机上移除设备仅清除本机连接设置。卸载、改变 Bundle ID 或更换手机可能丢失密钥。需要换机时先确认网关空闲，停用并重启，备份配置，在新手机的手动配对界面复制公钥指纹。通过可信 root 通道核对后替换 `/data/adb/u30-lan/iphone.pin`（单行、权限 0600），移除残留的 `pairing.sha256`，恢复启用并重启。原手机将不再能够连接。网关证书指纹可在可信电脑上用 `openssl dgst -sha256 -binary cert.der | openssl base64 -A` 从导出的公开证书计算。不要导出网关私钥。
+- 原来的手工安装入口仍保留。构建后执行 `sh device/stage.sh /绝对路径/新目录`，使用 `sh device/generate-pairing.sh /绝对路径/新密钥目录` 生成证书。把 `key.der`、`cert.der`、手机公钥指纹文件 `iphone.pin` 加入私有安装目录。根据 `preflight.sh` 的检查结果填写 `gateway.properties` 中的 `subscriptionId` 和 `operator`。用可信通道传到设备私有目录，核对内容及校验值后以 root 执行 `sh ./install-on-device.sh --confirm-fresh-install`。确认无冲突再创建 `/data/adb/u30-lan/enabled`，手动重启。完成后安全清理临时安装目录。
 
-将显示的网关证书 SHA-256 Base64 指纹输入 APP。通过本地可信通道，把 iPhone 公钥指纹以单行文本写入 staging/iphone.pin。把生成的 key.der、cert.der 复制进 staging。网关私钥不可公开、不可复用他人的证书；staging 在宿主机及设备上均需保护。
+## 常见问题
 
-## 3. 确认设备、SIM 与配置
+| 现象 | 处理 |
+| --- | --- |
+| 模拟器缺失 | 在 Xcode 的 Settings → Components 安装 iOS 运行时，在 [Device Hub](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub/) 或旧版 Devices and Simulators 中创建 iPhone。 |
+| 配对失败 | 先确认连的是 U30 自身热点，允许本地网络，手机未切换到其他 Wi-Fi，网关已启动。确认二维码有效且未绑定其他手机。 |
+| 已连接，SIM 不可用 | 核对默认语音订阅、卡槽和运营商。换卡后在停用时重新核对网关配置，不会自动切换线路。 |
+| 无法拨号或没有声音 | 确认 IMS/VoLTE 注册、麦克风权限、线路和号码。仅支持部分中国大陆手机、固话和服务号码，不能用于紧急呼叫。不要盲目启用 IMS 恢复脚本。 |
+| 发送超时或断线 | 先核对短信记录。结果不明时不要重复发送。「已提交运营商」不表示对方已收到。 |
+| 后台收不到电话 | 两端仅支持前台使用。离开前台或连接中断可能结束通话，请核对设备状态。 |
+| 安装中断 | 请检查已有网关目录、短信应用、语音模块及开机脚本。不要重复覆盖、直接清数据或卸载短信服务。 |
 
-通过已授权的本地 root 管理通道，在 U30 Pro 执行 `preflight.sh`，检查 MU5358、Android 版本、SIM 状态、运营商数字代码、默认语音订阅 ID 和 br0 地址。必须只有 slot 0 的 SIM 已加载，默认语音订阅必须与其一致。不要打印或上传 IMSI、ICCID 或短信正文。
+## 停用和升级
 
-复制 `gateway.properties.example` 为 staging/gateway.properties，填入实际的 `subscriptionId` 与 `operator`（MCC/MNC 数字代码）。不提供默认值。更换 SIM 后重新核对并更新配置。运营商需要支持当前设备的 IMS/VoLTE 注册，设为开启不等于已经注册。
+确认没有通话或待发送短信。通过受信任的 root 通道移除 `/data/adb/u30-lan/enabled`，手动重启后确认网关已停止。需要回退语音覆盖时，在 Magisk 中禁用 `u30lanvoicecapable` 并重启。保留原始备份、本地管理通道以及短信发送账本。升级前备份 JAR、APK、配对文件和配置，保持相同签名。当前向导仅用于全新安装，不会覆盖旧服务，未提供自动升级或完整回退。
 
-## 4. 安装设备组件
-
-仅当已确认是新安装、当前无通话、备份完好时进行。通过可信管理通道把 staging 目录传到设备的 root 私有工作目录（权限 0700）。先核对其中的 SHA256SUMS，再以 root 在该目录运行：
-
-```sh
-sh ./install-on-device.sh --confirm-fresh-install
-```
-
-安装脚本拒绝未知机型、已存在的模块/短信组件、SIM 不匹配或无法确认空闲的设备。它会安装短信辅助 APK、授予 SEND_SMS，记录其 UID，将语音能力覆盖模块和局域网网关文件放到各自目录。网关不会立即启动，也不会发起电话或短信。安装失败不要重复覆盖或清除数据，应检查已完成步骤。
-
-确认此前没有同类网关在运行，设备设置和文件权限无误且空闲后，由设备所有者明确启用网关：
-
-```sh
-touch /data/adb/u30-lan/enabled
-```
-
-由设备所有者确认并重启设备，让 Magisk 加载资源覆盖。检查设备系统确实识别语音能力、IMS 已注册，然后在热点内测试连接。若设备需要额外恢复高级通话设置，可在核对固件、SIM 和空闲状态后，单独选择执行 `u30-ims.sh`：它必须在 `/data/adb/u30-lan` 有 `enable-ims` 标记才尝试恢复，切勿盲目修改语音设置。可选的开机 IMS 恢复脚本默认未安装为服务。
-
-## 5. 局域网使用
-
-- iPhone 连接 U30 Pro 自身热点；允许 APP 访问本地网络。关闭公网数据并不等于关闭运营商语音网络。
-- 确认 APP 已保存网关证书指纹，设备已配置正确的 iPhone 公钥指纹。
-- 在 APP 前台观察“已连接 · 空闲”；若无 SIM 或订阅不匹配，则拒绝拨号/发送。
-- 按用户实际授权的号码进行测试。禁止使用紧急号码进行试验。
-- “已提交运营商”不表示对方已经收到。发送超时或结果不明时先查询记录，不重复发送。
-
-目前仅前台持续连接；iOS 后台会暂停 APP，因此不能保证锁屏来电通知或来电唤醒。呼入状态也可能没有来电号码，结束后再同步通话记录。
-
-## 6. 升级、停用与回退
-
-首次发布前尚未验证自动升级及完整回退流程，不提供自动刷机。升级前核对版本、备份原 JAR/APK、配置、配对文件及发送账本，保持已有 APK 签名，确认设备空闲后由管理员停止网关再替换组件。不要卸载短信 APP 来处理升级错误，避免丢失发送去重账本。
-
-停用：确认空闲，移除 `/data/adb/u30-lan/enabled` 标记，禁用相应 Magisk 模块并移除局域网网关开机脚本，再由设备所有者确认重启。保留设备管理通道和备份；若要改回其他语音设置，按设备确认过的原始配置恢复。不自动删去通话和短信记录。
-
-## 7. 当前验证状态
-
-独立 JAR、短信辅助 APK、IMS 辅助 JAR、语音资源覆盖 APK、iOS 模拟器 SDK 无签名构建及离线模拟测试已通过。尚未在新的设备/APP 组合上完成实机通话、双向音频、短信收发、断网或重启恢复测试；不提供稳定版本下载。
+实机通信、不同固件的音频路由、重启恢复和完整回退尚未验证。可选的 IMS 恢复脚本默认关闭，需要额外的 `enable-ims` 标记并核对设备及运营商条件。不要将测试号码、短信、签名材料或配对码上传到 Issue。

@@ -32,3 +32,29 @@ enum Pairing {
         return Data(SHA256.hash(data: key.publicKey.derRepresentation)).base64EncodedString()
     }
 }
+
+/// A pinned certificate, with an optional one-use credential for first enrollment.
+/// Never save the enrollment string in preferences or send it before checking TLS.
+struct Enrollment {
+    let certificate: Data
+    let token: Data?
+
+    init?(_ input: String) {
+        func digest(_ text: String) -> Data? {
+            guard text.count == 44, let data = Data(base64Encoded: text),
+                  data.count == 32, data.base64EncodedString() == text else { return nil }
+            return data
+        }
+        let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let pin = digest(value) {
+            certificate = pin
+            token = nil
+            return
+        }
+        let parts = value.components(separatedBy: ":")
+        guard parts.count == 4, parts[0] == "u30lan", parts[1] == "1",
+              let pin = digest(parts[2]), let credential = digest(parts[3]) else { return nil }
+        certificate = pin
+        token = credential
+    }
+}

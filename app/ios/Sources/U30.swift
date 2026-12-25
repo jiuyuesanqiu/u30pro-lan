@@ -13,8 +13,9 @@ struct U30Profile: Codable, Equatable {
         Data([UInt8(bytes.count >> 8), UInt8(truncatingIfNeeded: bytes.count)]) + bytes
     }
 
-    static func proof(_ nonce: Data, key: P256.Signing.PrivateKey) throws -> Data {
-        try field(key.publicKey.derRepresentation) + field(key.signature(for: nonce).derRepresentation)
+    static func proof(_ nonce: Data, key: P256.Signing.PrivateKey, token: Data? = nil) throws -> Data {
+        let prefix = token.map { Data([0, 0]) + field($0) } ?? Data()
+        return try prefix + field(key.publicKey.derRepresentation) + field(key.signature(for: nonce).derRepresentation)
     }
 }
 
@@ -118,12 +119,14 @@ final class U30Link: ObservableObject {
     private var timeout: Task<Void, Never>?
     private var profile: U30Profile?
     private var key: P256.Signing.PrivateKey?
-    private var visible = true
+    @Published private var visible = true
     private var pendingWrites = 0
     private let defaults: UserDefaults
     private let start: (NWConnection) -> Void
     private var recent: U30StatusCache?
-    private var exhausted = false
+    private var enrollmentToken: Data?
+    @Published private(set) var exhausted = false
+    @Published private(set) var callsFailed = false
     private var simAbsent = false
     private var lastControl: Date?
 
@@ -144,8 +147,11 @@ final class U30Link: ObservableObject {
         self.start = start
     }
 
-    func configure(_ profile: U30Profile?, secret: Data?) {
-        if recent != nil, self.profile == profile, key?.rawRepresentation == secret { return }
+    func configure(_ profile: U30Profile?, secret: Data?, token: Data? = nil) {
+        guard !inCall else { return }
+        enrollmentToken = token
+        callsFailed = false
+        nextSync = .distantPast
         recent?.clear()
         recent = nil
         cursor = 0
@@ -182,6 +188,13 @@ final class U30Link: ObservableObject {
             reset()
         }
         connect(recent?.recentRoute(at: .now) ?? .hotspot)
+    }
+
+    func retry() {
+        guard !inCall, state.isEmpty else { return }
+        exhausted = false
+        reset()
+        connect(.hotspot)
     }
 
     func finished() {
@@ -313,7 +326,7 @@ final class U30Link: ObservableObject {
     private func received(_ c: NWConnection, _ data: Data, _ part: Part) {
         switch part {
         case .nonce:
-            guard let key, let proof = try? U30Profile.proof(data, key: key) else { failed(c); return }
+            guard let key, let proof = try? U30Profile.proof(data, key: key, token: enrollmentToken) else { failed(c); return }
             write(proof)
         case .length:
             let n = Int(data.first!) * 256 + Int(data.last!)
@@ -330,7 +343,8 @@ final class U30Link: ObservableObject {
             read(c, count: size, part: part == .callLength ? .callBody : .inboxBody)
             return
         case .callBody:
-            guard let page = U30CallRow.page(data, after: callSync.cursor) else { break }
+            guard let page = U30CallRow.page(data, after: callSync.cursor) else { callsFailed = true; break }
+            callsFailed = false
             if page.isEmpty { callSync.received(page, now: Date()) }
             else {
                 Task { [weak self] in
@@ -353,6 +367,7 @@ final class U30Link: ObservableObject {
         case .control:
             lastControl = .now
             let message = String(decoding: data, as: UTF8.self)
+            if message == "calls-error" { callsFailed = true }
             if message == "ping" {
                 send("pong")
                 if simWatch == .off, visible, !inCall, state == "idle" || state == "nosim" {
@@ -372,6 +387,16 @@ final class U30Link: ObservableObject {
             } else if message == "inbox-error" {
                 inboxFailed = true
             } else {
+                guard ["idle", "busy", "nosim", "ring", "active", "dialing", "connecting", "ended", "invalid"].contains(message) else {
+                    failed(c)
+                    return
+                }
+                if message == "invalid" || (message == "busy" && state == "idle" && inCall) {
+                    if inCall { event?(message) }
+                    failed(c)
+                    return
+                }
+                enrollmentToken = nil
                 state = message
                 exhausted = false
                 if message == "idle" { rememberIdle() }

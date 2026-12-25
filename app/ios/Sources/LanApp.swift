@@ -1,124 +1,210 @@
 import SwiftUI
 import AVFoundation
-import Combine
-import UIKit
 
 @MainActor
 final class LanModel: ObservableObject {
     let link = U30Link()
-    @Published var certificate = UserDefaults.standard.string(forKey: "gateway.certificate") ?? ""
-    @Published var fingerprint = ""
+    @Published private(set) var paired = false
+    @Published private(set) var pairing = false
+    @Published private(set) var preview = false
+    @Published private(set) var fingerprint = ""
+    @Published private(set) var certificate = ""
+    @Published var tab = 0
     @Published var number = ""
-    @Published var smsPeer = ""
-    @Published var smsBody = ""
     @Published var notice = ""
-    @Published var inbox: [U30InboxRow] = []
-    @Published var calls: [U30CallRow] = []
-    @Published var sim = U30SIM.unavailable
-    @Published var confirmSMS = false
-    @Published var confirmCall = false
+    @Published private(set) var inbox: [U30InboxRow] = []
+    @Published private(set) var calls: [U30CallRow] = []
+    @Published private(set) var sim = U30SIM.unavailable
+    @Published private(set) var sending = false
+    @Published private(set) var callTitle = ""
+    @Published private(set) var started: Date?
+    @Published var muted = false
+    @Published var speaker = true
     private var secret: Data?
     private var audio: U30Audio?
     private let startup = U30AudioStartup()
+    private var revision = 0
+    private static let preference = "gateway.certificate"
 
     init() {
         link.event = { [weak self] state in self?.event(state) }
         link.simUpdate = { [weak self] sim in self?.sim = sim }
         link.inbox = { [weak self] rows in
             guard let self else { return }
-            for row in rows where !self.inbox.contains(where: { $0.id == row.id }) { self.inbox.append(row) }
+            var known = Set(self.inbox.map(\.id))
+            self.inbox.append(contentsOf: rows.filter { known.insert($0.id).inserted })
+            self.inbox.sort { $0.at > $1.at }
         }
         link.callHistory = { [weak self] rows in
             guard let self else { return false }
-            for row in rows where !self.calls.contains(where: { $0.id == row.id }) { self.calls.append(row) }
+            var known = Set(self.calls.map(\.id))
+            self.calls.append(contentsOf: rows.filter { known.insert($0.id).inserted })
+            self.calls.sort { $0.at > $1.at }
             return true
         }
         link.audio = { [weak self] data in self?.audio?.play(data) }
+        #if DEBUG
+        if CommandLine.arguments.contains("-preview") {
+            showPreview()
+            return
+        }
+        #endif
+        if let saved = UserDefaults.standard.string(forKey: Self.preference),
+           let entry = Enrollment(saved), entry.token == nil {
+            connect(entry, saved: true)
+        }
+    }
+
+    func loadKey() {
+        guard secret == nil else { return }
         do {
             let key = try Pairing.secret()
-            secret = key
             fingerprint = try Pairing.fingerprint(key)
-        } catch { notice = "无法创建配对密钥：\(error.localizedDescription)" }
-        if !certificate.isEmpty { connect() }
+            secret = key
+        } catch { notice = "无法读取本机配对密钥，请解锁手机后重试。" }
     }
-    func connect() {
-        guard !link.inCall, let secret, let pin = Data(base64Encoded: certificate.trimmingCharacters(in: .whitespacesAndNewlines)), pin.count == 32 else {
-            notice = "请输入 32 字节 SHA-256 证书指纹（Base64）。通话期间不能更换配置。"
-            return
-        }
-        let normalized = pin.base64EncodedString()
-        if UserDefaults.standard.string(forKey: "gateway.certificate") != normalized {
-            inbox.removeAll()
-            calls.removeAll()
-        }
-        UserDefaults.standard.set(normalized, forKey: "gateway.certificate")
+
+    func connect(_ entry: Enrollment, saved: Bool = false) {
+        guard !preview, !link.inCall, !sending else { return }
+        loadKey()
+        guard let secret else { return }
         notice = ""
-        link.configure(U30Profile(id: "u30pro", certificateSHA256: pin), secret: secret)
+        pairing = !saved
+        paired = saved
+        certificate = entry.certificate.base64EncodedString()
+        link.configure(U30Profile(id: "u30pro", certificateSHA256: entry.certificate), secret: secret, token: entry.token)
         link.refresh(true)
     }
+
+    func disconnect() {
+        guard !link.inCall, !sending else { return }
+        revision += 1
+        if paired && !preview { UserDefaults.standard.removeObject(forKey: Self.preference) }
+        link.configure(nil, secret: nil)
+        tab = 0
+        number = ""
+        notice = ""
+        certificate = ""
+        paired = false
+        pairing = false
+        preview = false
+        inbox = []
+        calls = []
+    }
+
+    func showPreview() {
+        guard !paired, !pairing else { return }
+        preview = true
+        notice = ""
+        func ago(_ minutes: Int) -> Int { Int(Date().timeIntervalSince1970 - Double(minutes * 60)) * 1000 }
+        calls = [
+            U30CallRow(id: 3, at: ago(8), seconds: 76, type: 2, modified: 0, peer: "10086"),
+            U30CallRow(id: 2, at: ago(45), seconds: 0, type: 3, modified: 0, peer: "01000000000"),
+            U30CallRow(id: 1, at: ago(1510), seconds: 32, type: 1, modified: 0, peer: "10010")
+        ]
+        inbox = [
+            U30InboxRow(id: 3, at: ago(5), peer: "10086", body: "本月剩余流量 12.8 GB，通话时长 86 分钟。", type: 1),
+            U30InboxRow(id: 2, at: ago(6), peer: "10086", body: "查询余量", type: 2),
+            U30InboxRow(id: 1, at: ago(1450), peer: "10010", body: "本月电子账单已生成。", type: 1)
+        ]
+    }
+
     var status: String {
+        if preview { return "离线体验" }
         switch link.state {
-        case "idle": "已连接 · 空闲"
-        case "ring": "有来电"
-        case "dialing": "拨号中"
-        case "connecting": "接通中"
-        case "active": "通话中"
-        case "busy": "线路忙"
-        case "nosim": "SIM 不可用或配置不符"
-        case "ended": "通话结束"
-        case "invalid": "不支持的号码或操作"
-        default: "未连接"
+        case "idle": return sim == .absent ? "未检测到 SIM" : "已连接"
+        case "ring": return "有来电"
+        case "dialing": return "正在拨号"
+        case "connecting": return "正在接通"
+        case "active": return "通话中"
+        case "busy": return "线路忙"
+        case "nosim": return "SIM 不可用"
+        case "ended": return "通话结束"
+        default: return link.exhausted ? "连接中断" : "正在连接"
         }
     }
-    func dial() async {
-        guard link.canDial, !link.inCall, number.range(of: #"^[0-9]{3,15}$"#, options: .regularExpression) != nil else {
-            notice = "请检查网关连接及号码"
+
+    var ready: Bool { !preview && link.canDial && !link.inCall && !sending }
+
+    func placeCall(_ peer: String) async {
+        guard ready else { return }
+        guard peer.range(of: #"^(1[3-9][0-9]{9}|10000|10001|10086|10010|0[1-9][0-9]{8,10}|400[0-9]{7})$"#, options: .regularExpression) != nil else {
+            notice = "请使用支持的手机、固话或服务号码。此功能不能用于紧急呼叫。"
             return
         }
-        guard await AVAudioApplication.requestRecordPermission(), link.canDial, !link.inCall else {
-            notice = "麦克风权限未授权或线路不可用"; return
-        }
+        let session = revision
+        guard await AVAudioApplication.requestRecordPermission() else { notice = "请在系统设置中允许麦克风访问。"; return }
+        guard session == revision, ready else { notice = "线路已变化，未拨号。"; return }
+        callTitle = peer
         link.inCall = true
-        link.send("dial:" + number)
+        link.send("dial:" + peer)
     }
+
     func answer() async {
-        guard link.state == "ring", !link.inCall,
-              await AVAudioApplication.requestRecordPermission(),
-              link.state == "ring", !link.inCall else { return }
+        guard !preview, link.state == "ring", !link.inCall else { return }
+        guard await AVAudioApplication.requestRecordPermission() else { notice = "请在系统设置中允许麦克风访问。"; return }
+        guard link.state == "ring", !link.inCall else { return }
         link.inCall = true
         link.send("answer")
     }
-    func hangup() { link.send("end") }
+
+    func hangup() {
+        guard !preview, link.inCall || link.state == "ring" else { return }
+        link.send("end")
+    }
+
+    func toggleSpeaker() {
+        guard !preview, audio != nil else { return }
+        do {
+            try AVAudioSession.sharedInstance().overrideOutputAudioPort(speaker ? .none : .speaker)
+            speaker.toggle()
+        } catch { notice = "无法切换音频输出。" }
+    }
+
     private func event(_ state: String) {
+        if pairing && ["idle", "busy", "nosim", "ring"].contains(state) {
+            pairing = false
+            paired = true
+            UserDefaults.standard.set(certificate, forKey: Self.preference)
+        }
         switch state {
+        case "ring": callTitle = "未知号码"
         case "active":
             guard link.inCall, audio == nil else { return }
+            started = .now
             startup.start(whileActive: { [weak self] in self?.link.state == "active" && self?.link.inCall == true },
                 attempt: { [weak self] in
                     guard let self else { return }
                     let engine = U30Audio()
                     try engine.start { [weak self] frame in
-                        Task { @MainActor in _ = self?.link.microphone(frame) }
+                        Task { @MainActor in
+                            guard let self, !self.muted else { return }
+                            self.link.microphone(frame)
+                        }
                     }
                     self.audio = engine
-                }, failed: { [weak self] in self?.notice = "音频初始化失败，已请求结束通话"; self?.hangup() })
+                }, failed: { [weak self] in self?.notice = "音频初始化失败，已请求结束通话。"; self?.hangup() })
         case "ended", "lost", "idle", "busy", "invalid", "nosim":
             if link.inCall {
                 startup.cancel()
                 audio?.stop()
                 audio = nil
+                started = nil
+                speaker = true
+                muted = false
+                if state == "lost" { notice = "连接中断，请核对通话是否已经结束。" }
+                if state == "invalid" { notice = "网关拒绝了本次操作。" }
                 link.finished()
             }
         default: break
         }
     }
-    func sendSMS() async {
-        let peer = smsPeer, body = smsBody
-        do {
-            try await link.submitSMS(peer: peer, text: body, id: UUID().uuidString.lowercased())
-            if smsPeer == peer && smsBody == body { smsBody = "" }
-            notice = "已提交运营商，不代表对方已收到。"
-        } catch { notice = error.localizedDescription }
+
+    func send(peer: String, body: String) async throws {
+        guard ready else { throw U30SendError.unavailable }
+        sending = true
+        defer { sending = false }
+        try await link.submitSMS(peer: peer, text: body, id: UUID().uuidString.lowercased())
     }
 }
 
@@ -126,87 +212,17 @@ final class LanModel: ObservableObject {
 struct U30LANApp: App {
     @StateObject private var model = LanModel()
     @Environment(\.scenePhase) private var scene
+
     var body: some Scene {
         WindowGroup {
-            MainView(model: model, link: model.link)
-                .onChange(of: scene) { _, phase in model.link.refresh(phase == .active) }
-        }
-    }
-}
-
-struct MainView: View {
-    @ObservedObject var model: LanModel
-    @ObservedObject var link: U30Link
-    var body: some View {
-        TabView {
-            NavigationStack {
-                Form {
-                    Section("线路") {
-                        Text(model.status)
-                        if case .number(let n) = model.sim { Text(n) }
-                    }
-                    Section("拨号") {
-                        TextField("电话号码", text: $model.number).keyboardType(.phonePad)
-                        Button("拨打") { model.confirmCall = true }.disabled(!model.link.canDial || model.link.inCall)
-                        if model.link.state == "ring" { Button("接听") { Task { await model.answer() } } }
-                        if model.link.inCall || model.link.state == "ring" { Button("结束 / 拒接", role: .destructive) { model.hangup() } }
-                    }
-                    Section("最近通话") {
-                        ForEach(model.calls.reversed(), id: \.id) { row in
-                            VStack(alignment: .leading) {
-                                Text(row.peer.isEmpty ? "未知号码" : row.peer)
-                                Text("\(row.type == 2 ? "呼出" : row.type == 3 ? "未接" : "呼入") · \(row.seconds) 秒")
-                                Text(Date(timeIntervalSince1970: Double(row.at) / 1000), style: .date)
-                            }
-                        }
-                    }
-                }.navigationTitle("电话")
-                .confirmationDialog("拨打 \(model.number)？", isPresented: $model.confirmCall) {
-                    Button("确认拨打") { Task { await model.dial() } }
+            MainView(link: model.link)
+                .environmentObject(model)
+                .environmentObject(model.link)
+                .environment(\.locale, Locale(identifier: "zh_CN"))
+                .tint(.lagoon)
+                .onChange(of: scene) { _, phase in
+                    if !model.preview && phase != .inactive { model.link.refresh(phase == .active) }
                 }
-            }.tabItem { Label("电话", systemImage: "phone") }
-            NavigationStack {
-                Form {
-                    Section("写短信") {
-                        TextField("收件人", text: $model.smsPeer).keyboardType(.phonePad)
-                        TextField("内容", text: $model.smsBody, axis: .vertical).lineLimit(3...8)
-                        Button("发送") { model.confirmSMS = true }.disabled(!model.link.canDial || model.link.inCall || model.smsBody.isEmpty)
-                    }
-                    Section("短信记录") {
-                        ForEach(model.inbox.reversed(), id: \.id) { row in
-                            VStack(alignment: .leading) {
-                                Text(row.peer.isEmpty ? "未知号码" : row.peer).font(.headline)
-                                Text(row.type == 2 ? "已发" : row.type == 5 ? "失败" : "收到").font(.caption)
-                                Text(row.body)
-                                Text(Date(timeIntervalSince1970: Double(row.at) / 1000), style: .date).font(.caption)
-                            }
-                        }
-                    }
-                }.navigationTitle("短信")
-                .confirmationDialog("向 \(model.smsPeer) 发送短信？", isPresented: $model.confirmSMS) {
-                    Button("确认发送") { Task { await model.sendSMS() } }
-                }
-            }.tabItem { Label("短信", systemImage: "message") }
-            NavigationStack {
-                Form {
-                    Section("设备") {
-                        Text("连接 U30 Pro 热点 Wi-Fi（192.168.0.1）")
-                        TextField("网关证书 SHA-256（Base64）", text: $model.certificate).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        Button("保存并连接") { model.connect() }.disabled(model.link.inCall)
-                    }
-                    Section("本机配对指纹") {
-                        Text(model.fingerprint).textSelection(.enabled)
-                        Button("复制公钥指纹") { UIPasteboard.general.string = model.fingerprint }
-                        Text("通过可信管理通道把指纹配置到设备。").font(.caption)
-                    }
-                    Section("状态") { Text(model.status); Text(model.notice) }
-                }.navigationTitle("设置")
-            }.tabItem { Label("设置", systemImage: "gear") }
-        }.safeAreaInset(edge: .top) {
-            if !model.notice.isEmpty {
-                HStack { Text(model.notice).font(.footnote); Spacer(); Button("关闭") { model.notice = "" } }
-                    .padding(8).background(.regularMaterial)
-            }
         }
     }
 }

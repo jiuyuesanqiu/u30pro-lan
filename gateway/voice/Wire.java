@@ -1,8 +1,6 @@
 package one.u30.voice;
 import java.io.*;
 import java.net.Socket;
-import java.security.*;
-import java.util.Base64;
 final class Wire implements Closeable {
  static final int PORT=29482, FRAME=640;
  final Socket socket;
@@ -14,9 +12,6 @@ final class Wire implements Closeable {
   socket=s;s.setTcpNoDelay(true);s.setSoTimeout(5500);
   in=new DataInputStream(new BufferedInputStream(s.getInputStream()));
   out=new DataOutputStream(s.getOutputStream());
- }
- static String pin(PublicKey pub)throws Exception{
-  return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(pub.getEncoded()));
  }
  synchronized void send(String msg)throws IOException{
   if(msg.length()>64)throw new IOException();

@@ -17,3 +17,11 @@ sender.uid
 secrets/
 *.log
 .DS_Store
+!app/ios/U30LAN.xcodeproj/
+app/ios/U30LAN.xcodeproj/*
+!app/ios/U30LAN.xcodeproj/project.pbxproj
+!app/ios/U30LAN.xcodeproj/xcshareddata/
+!app/ios/Info.plist
+pairing.sha256
+pairing.html
+pairing.txt

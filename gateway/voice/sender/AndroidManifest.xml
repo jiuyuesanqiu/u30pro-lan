@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="one.u30.lan.sender" android:versionCode="1" android:versionName="1">
     <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.SEND_SMS" />
-    <application android:allowBackup="false" android:label="Matter SMS" android:usesCleartextTraffic="false">
+    <application android:allowBackup="false" android:label="U30 Pro LAN 短信服务" android:usesCleartextTraffic="false">
         <receiver android:name=".Dispatch" android:exported="true" android:permission="android.permission.DUMP" />
         <receiver android:name=".Result" android:exported="false" />
     </application>

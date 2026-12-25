@@ -1,43 +1,43 @@
 # U30 Pro LAN
 
-中兴 U30 Pro（MU5358）纯局域网电话与短信网关。把实体 SIM 的通话、短信能力通过热点 Wi-Fi 提供给 iPhone，无需 AI、账号、云服务、公网 IP 或服务器。
+手机连上中兴 U30 Pro（MU5358）的热点，就可以通过设备里的 SIM 卡打接电话、查看通话记录、收发短信。Android 和 iPhone 客户端都只连接本地网关，无需账号或云服务器。
 
-**当前状态：实验性源码。** 网关、短信组件、IMS、语音覆盖和 iOS 客户端已独立构建，离线测试已通过；新的开源组合尚未进行实机通信验收，不是可直接安装的稳定版本。
+<img src="docs/screens/ios.png" height="390" alt="iPhone 首次连接"> <img src="docs/screens/android.png" height="390" alt="Android 离线拨号盘">
 
-```mermaid
-flowchart LR
-    Carrier[运营商网络] <-->|VoLTE / SMS| Device[U30 Pro + SIM]
-    Device <-->|系统通话和短信| Gateway[本机网关]
-    Gateway <-->|局域网 TLS / 配对认证| Client[iPhone APP]
+## 先在手机上打开
+
+[下载预览版](https://github.com/jiuyuesanqiu/u30pro-lan/releases) · [安装网关与排错](docs/INSTALL.md) · [局域网协议](docs/PROTOCOL.md)
+
+打开应用，点 **体验界面**。没有 U30 也能使用拨号盘、查看示例通话记录和短信。体验模式不会连接网关、拨出电话或发送短信。
+
+从源码开始，在 macOS 或 Linux 终端执行以下命令。需要 Git 和 Python 3.9+。
+
+```sh
+git clone https://github.com/jiuyuesanqiu/u30pro-lan.git
+cd u30pro-lan
 ```
 
-## 功能与范围
+| 目标 | 准备 | 操作 |
+| --- | --- | --- |
+| Android 9+ | JDK 17、Android SDK 35 | `./u30 android`，安装 `app/android/out/U30LAN.apk` |
+| iPhone 模拟器 | Mac、Xcode 26+、iOS 17+ 模拟器 | `./u30 ios` 自动构建、安装并打开 |
+| iPhone 真机 | Mac、Xcode、自己的 Apple 签名 | 打开 [U30LAN.xcodeproj](app/ios/U30LAN.xcodeproj)，选择 Team 和唯一的 Bundle ID，选中手机并运行 |
 
-- U30 Pro 语音能力配置（针对已具备 root/Magisk 的 MU5358）。
-- 局域网网关：拨号、接听、拒接、挂断、双向音频、通话记录。
-- 短信：接收/历史、发送、发送状态，结果不明不自动重发。
-- 独立 iPhone APP：配对、电话与短信界面，采用 Keychain 私钥及双向身份校验。
-- 仅热点 LAN：没有公网直连、云端中转、服务器账户或 AI。
-- 当前实验性支持范围：单 SIM slot 0、Android 15 MU5358、热点 192.168.0.1/24、iOS 17+ 前台连接及已有实现支持的大陆常用号码。具体固件、系统和运营商实测结果待补充。不是紧急呼叫方案。
+两端可独立构建。iOS 已包含工程文件，不用先安装 XcodeGen。Android 首次构建会下载并校验扫码库。[构建工具安装说明](docs/INSTALL.md#构建工具)
 
-## 开始使用
+## 连接自己的 U30 Pro
 
-- [从源码构建、设备安装、配对及使用](docs/INSTALL.md)
-- [局域网协议](docs/PROTOCOL.md)
-- [v0.1 交付与实机验收计划](https://github.com/jiuyuesanqiu/u30pro-lan/issues/1)
+**实验版。** 仅适用于已取得 Magisk/root 的 MU5358、Android 15、卡槽 0 单 SIM、默认热点 `192.168.0.1/24`。需要运营商提供语音、VoLTE 和短信服务。普通未配置设备不能只靠安装手机 App 开通通话。
 
-| 目录 | 用途 |
-| --- | --- |
-| `device/` | 设备预检、IMS 辅助程序、资源覆盖、配置和安装脚本 |
-| `gateway/` | Java 音频与通话网关、短信辅助 APK |
-| `app/ios/` | SwiftUI 独立客户端 |
-| `docs/` | 构建、配对、安装、排错、协议 |
-| `tests/` | 脱离实卡的离线测试 |
+1. 备份设备，开启热点，用 USB 连接电脑，授权 ADB 和 root。首次安装需要 Android 构建工具和 ADB，即使用的是 iPhone。
+2. 执行 `./u30 setup`。核对检测到的订阅与运营商，确认设备空闲且没有其他网关后输入 `INSTALL`。向导自动签名、生成证书、配置线路、安装网关并生成本地配对页。
+3. 手动重启 U30 Pro，手机连接它的 Wi-Fi。网关首次启动后 15 分钟内，在 App 中扫码或粘贴配对码。每台网关只绑定一部手机，成功后删除配对页。
 
-## 验证状态
+首次安装才需要电脑。日常使用保持 App 在前台并允许麦克风和本地网络访问。通话和短信可能产生运营商费用。**不能用于紧急呼叫**，不保证锁屏或后台来电。新组合已做模拟器与离线测试，实机通话、双向音频、短信及重启恢复尚待验证。
 
-本地：网关 JAR、短信 APK、IMS JAR、覆盖 APK、iOS 模拟器无签名构建成功；6 项离线测试通过。所有真实通话和短信测试由设备所有者独立授权，不由 CI 自动触发。实机连接、音频、短信、断公网、开机恢复及升级回退尚待验证。
+## 开发与验证
 
-## 许可证
-
-[MIT](LICENSE)。本仓库自有源码按 MIT 授权；开发依赖及平台 SDK 不在本仓库分发，分别遵守各自许可证。不包含原厂固件、个人数据、设备密钥、签名密钥或私人服务配置。
+- [Android 原生客户端](app/android) · [SwiftUI 客户端](app/ios) · [网关](gateway/voice) · [设备配置](device)
+- `./u30 gateway` 仅构建设备组件。构建不会连接硬件，CI 不触发真实通话或短信。
+- Android 构建后运行 `sh app/android/test.sh` 和 `python3 -m unittest discover -s tests -v`。Mac 上另运行 `sh app/ios/test.sh`，协议互测需要 JDK 17。
+- [MIT](LICENSE)。Android 扫码使用 [ZXing Core 3.5.3](app/android/assets/NOTICE.txt)（Apache-2.0），配对页使用 [Nayuki QR Code generator 1.8.0](tools/qrcodegen.py)（MIT）。不分发原厂固件或个人密钥。

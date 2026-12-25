@@ -1,35 +1,60 @@
 name: Offline checks
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  gateway:
-    runs-on: ubuntu-latest
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '17'
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - run: python3 -m unittest discover -s tests -v
-      - run: |
-          sh gateway/voice/build.sh
-          sh device/ims/build.sh
-          chmod 700 "$RUNNER_TEMP"
-          printf '%s\n' ci-only-build-pass > "$RUNNER_TEMP/password"
-          keytool -genkeypair -alias ci -keystore "$RUNNER_TEMP/signing.jks" -storepass:file "$RUNNER_TEMP/password" -keypass:file "$RUNNER_TEMP/password" -keyalg RSA -keysize 2048 -validity 3 -dname 'CN=CI build only'
-          export SMS_KEYSTORE="$RUNNER_TEMP/signing.jks" SMS_PASSWORD_FILE="$RUNNER_TEMP/password"
-          sh gateway/voice/sender/build.sh
-          sh device/overlay/build.sh
+      - name: Build Android client and gateway with local test keys
+        run: |
+          ./u30 android
+          ./u30 gateway
+      - run: sh app/android/test.sh
+      - name: Run offline tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Check Android package
+        working-directory: app/android/out
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify U30LAN.apk
+          sha256sum U30LAN.apk > SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: U30LAN-Android
+          path: |
+            app/android/out/U30LAN.apk
+            app/android/out/SHA256SUMS
+          if-no-files-found: error
   ios:
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - run: brew install xcodegen
-      - working-directory: app/ios
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: ./u30 ios --build-only
+      - run: sh app/ios/test.sh
+      - name: Package for iOS Simulator
+        working-directory: app/ios/.derived/Build/Products/Debug-iphonesimulator
         run: |
-          xcodegen generate
-          xcodebuild -project U30LAN.xcodeproj -scheme U30LAN -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO -derivedDataPath .derived build
+          ditto -c -k --keepParent U30LAN.app U30LAN-Simulator.zip
+          shasum -a 256 U30LAN-Simulator.zip > SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: U30LAN-iOS-Simulator
+          path: |
+            app/ios/.derived/Build/Products/Debug-iphonesimulator/U30LAN-Simulator.zip
+            app/ios/.derived/Build/Products/Debug-iphonesimulator/SHA256SUMS
+          if-no-files-found: error
