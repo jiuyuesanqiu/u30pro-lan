@@ -35,6 +35,18 @@ jobs:
             app/android/out/U30LAN.apk
             app/android/out/SHA256SUMS
           if-no-files-found: error
+      - name: Check gateway archive
+        working-directory: gateway/voice/out
+        run: |
+          unzip -tq router.jar
+          sha256sum router.jar > SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: U30LAN-Router
+          path: |
+            gateway/voice/out/router.jar
+            gateway/voice/out/SHA256SUMS
+          if-no-files-found: error
   ios:
     runs-on: macos-latest
     timeout-minutes: 20

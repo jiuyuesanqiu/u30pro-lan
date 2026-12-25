@@ -11,7 +11,7 @@ class GatewayActions(unittest.TestCase):
     def test_incoming_and_outgoing(self):
         source = (Path(__file__).resolve().parents[1] / "gateway/voice/Gateway.java").read_text()
         actions = source[source.index(" static boolean permitted"):source.index("  void audio()")]
-        poll = source[source.index("  synchronized void poll()"):source.index("  void serve()")]
+        poll = source[source.index("  synchronized void poll()"):source.index("  void serviceCode(")]
         code = """
 import java.io.IOException;
 public class Fake {
@@ -55,16 +55,25 @@ public class Fake {
   s.poll();phone.state=1;s.poll();s.action("answer");s.poll();
   assert answers==1&&wire.last.equals("active")&&s.owned;
   s.action("end");assert ends==2&&!s.owned;
-  s.poll();s.action("dial:*#06#");assert calls==0;
+  s.poll();s.action("dial:*#06#");s.action("dial:*123#");s.action("dial:10000#");assert calls==0;
+  assert s.reserveSend();assert !s.reserveSend();s.action("dial:10000");assert calls==0;
+  phone.state=1;s.poll();s.action("answer");assert answers==2&&s.owned;
+  s.action("end");assert ends==3;phone.state=0;s.poll();sending.set(false);
   s.action("dial:10000");s.action("dial:10000");s.poll();
   assert calls==1&&s.owned&&wire.last.equals("active");
   Wire second=new Wire();Session other=new Session(second);other.poll();
   assert second.last.equals("busy");other.action("end");other.hang();
-  assert ends==2&&s.owned&&owner.get()==s;
-  s.hang();assert ends==3&&phone.state==0;
-  phone.state=2;s.poll();s.action("end");assert ends==3;
-  phone.state=0;connected=false;s.poll();s.action("dial:10000");
-  assert calls==1&&wire.last.equals("nosim");
+  assert ends==3&&s.owned&&owner.get()==s;
+  s.hang();assert ends==4&&phone.state==0;
+  phone.state=2;s.poll();s.action("end");assert ends==4;
+  phone.state=0;s.poll();s.action("dial:10000");s.poll();
+  AudioTrack previous=s.tx;
+  phone.state=1;s.poll();
+  assert wire.last.equals("ring")&&!s.owned&&!s.offhook&&s.tx==null&&owner.get()==null;
+  s.action("answer");s.poll();
+  assert wire.last.equals("active")&&s.owned&&s.tx!=null&&s.tx!=previous;
+  s.hang();phone.state=0;connected=false;s.poll();s.action("dial:10000");
+  assert calls==2&&wire.last.equals("nosim");
  }
  public static void main(String[] args)throws Exception{new Fake().run();}
 }

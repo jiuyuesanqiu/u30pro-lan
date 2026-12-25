@@ -111,6 +111,8 @@ final class U30Link: ObservableObject {
     private var callSync = U30CallSync()
     private var sending: (id: String, reply: CheckedContinuation<Void, Error>)?
     private var sendTimeout: Task<Void, Never>?
+    private var service: (id: String, reply: CheckedContinuation<String, Never>)?
+    private var serviceTimeout: Task<Void, Never>?
     private var cursor = 0
     private var nextSync = Date.distantPast
     @Published private(set) var inboxFailed = false
@@ -139,7 +141,7 @@ final class U30Link: ObservableObject {
         return (0..<6).contains(Date.now.timeIntervalSince(lastControl))
     }
 
-    var canDial: Bool { visible && state == "idle" && !simAbsent && responsive }
+    var canDial: Bool { visible && state == "idle" && !simAbsent && responsive && service == nil && sending == nil }
     @Published var inCall = false
 
     init(defaults: UserDefaults = .standard, start: @escaping (NWConnection) -> Void = { $0.start(queue: .main) }) {
@@ -197,6 +199,15 @@ final class U30Link: ObservableObject {
         connect(.hotspot)
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    func simulateCall(_ phase: String) {
+        guard profile == nil, connection == nil, CommandLine.arguments.contains("-offlineCallTest") else { return }
+        inCall = phase != "ring"
+        state = phase
+        event?(phase)
+    }
+    #endif
+
     func finished() {
         inCall = false
     }
@@ -204,6 +215,7 @@ final class U30Link: ObservableObject {
     private func reset() {
         timeout?.cancel()
         finishSMS(error: .uncertain)
+        finishService(U30Service.unknown)
         connection?.cancel()
         connection = nil
         lastControl = nil
@@ -259,6 +271,30 @@ final class U30Link: ObservableObject {
         start(c)
     }
 
+    func submitService(_ code: String) async -> String {
+        let id = UUID().uuidString.lowercased()
+        guard canDial, !inCall, let packet = U30Service.packet(code: code, id: id) else {
+            return U30Service.unavailable
+        }
+        return await withCheckedContinuation { reply in
+            service = (id, reply)
+            serviceTimeout = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(35)) } catch { return }
+                guard self?.service?.id == id else { return }
+                self?.finishService(U30Service.unknown)
+            }
+            write(packet)
+        }
+    }
+
+    private func finishService(_ message: String) {
+        guard let pending = service else { return }
+        service = nil
+        serviceTimeout?.cancel()
+        serviceTimeout = nil
+        pending.reply.resume(returning: message)
+    }
+
     func submitSMS(peer: String, text: String, id: String) async throws {
         guard canDial, !inCall, sending == nil else {
             throw U30SendError.unavailable
@@ -284,13 +320,13 @@ final class U30Link: ObservableObject {
     }
 
     private func pollCalls() {
-        guard visible, !inCall, state == "idle", callHistory != nil,
+        guard visible, !inCall, service == nil, state == "idle", callHistory != nil,
               let command = callSync.request(now: Date()) else { return }
         send(command)
     }
 
     private func pollInbox() {
-        guard visible, !inCall, state == "idle", inbox != nil, Date() >= nextSync else { return }
+        guard visible, !inCall, service == nil, state == "idle", inbox != nil, Date() >= nextSync else { return }
         nextSync = Date().addingTimeInterval(8)
         send("history:" + String(cursor))
     }
@@ -312,7 +348,7 @@ final class U30Link: ObservableObject {
         return false
     }
 
-    private enum Part { case nonce, length, control, pcm, inboxLength, inboxBody, callLength, callBody }
+    private enum Part { case nonce, length, control, pcm, inboxLength, inboxBody, callLength, callBody, serviceLength, serviceBody }
     private func read(_ c: NWConnection, count: Int, part: Part) {
         c.receive(minimumIncompleteLength: count, maximumLength: count) { [weak self] data, _, _, error in
             Task { @MainActor in
@@ -330,6 +366,10 @@ final class U30Link: ObservableObject {
             write(proof)
         case .length:
             let n = Int(data.first!) * 256 + Int(data.last!)
+            if n == U30Service.frameType {
+                read(c, count: 4, part: .serviceLength)
+                return
+            }
             if n == 0xffff || n == 0xfffe {
                 read(c, count: 4, part: n == 0xfffe ? .callLength : .inboxLength)
                 return
@@ -337,6 +377,15 @@ final class U30Link: ObservableObject {
             guard n <= 64 else { failed(c); return }
             read(c, count: n == 0 ? 640 : n, part: n == 0 ? .pcm : .control)
             return
+        case .serviceLength:
+            guard let size = U30Service.payloadSize(data) else { failed(c); return }
+            read(c, count: size, part: .serviceBody)
+            return
+        case .serviceBody:
+            guard let reply = U30Service.Reply.decode(data) else { failed(c); return }
+            if let id = service?.id, let result = reply.result(for: id) {
+                finishService(result)
+            }
         case .inboxLength, .callLength:
             let size = data.reduce(0) { ($0 << 8) | Int($1) }
             guard (2...65536).contains(size) else { failed(c); return }
@@ -370,12 +419,15 @@ final class U30Link: ObservableObject {
             if message == "calls-error" { callsFailed = true }
             if message == "ping" {
                 send("pong")
-                if simWatch == .off, visible, !inCall, state == "idle" || state == "nosim" {
+                if simWatch == .off, visible, !inCall, service == nil, state == "idle" || state == "nosim" {
                     simWatch = .requested
                     send("sim?")
                 }
                 pollCalls()
                 pollInbox()
+            } else if message == "invalid", service != nil {
+                // Legacy gateway: do not let an outstanding call-history poll swallow this reply.
+                finishService(U30Service.upgrade)
             } else if consumeSIM(message) || callSync.consume(message) {
                 // Independent of the call state and inbox cursor.
             } else if message.hasPrefix("sms:") {

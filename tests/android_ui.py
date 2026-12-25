@@ -48,18 +48,19 @@ def exercise(serial):
     if "连接 U30 Pro" not in keys or "删除号码" in keys:
         raise SystemExit("Start on an empty, unpaired dial pad.")
     assert {"通话记录", "拨号", "短信"} <= keys.keys() and "设备" not in keys
-    for digit in "12345":
+    assert set("0123456789*#") <= keys.keys()
+    for digit in "*123#5":
         tap(keys, digit)
     tap(screen(), "删除号码")
     entered = screen()
-    assert "1234" in entered and "连接 U30 Pro" in entered
-    # This short test sequence is also outside the gateway's supported dial plan.
+    assert "*123#" in entered and "连接 U30 Pro" in entered
+    # Only exercise the unpaired sheet. Do not confirm or submit a request.
     tap(entered, "拨打")
     panel = screen()
     assert {"扫码配对", "手动输入配对码", "离线体验"} <= panel.keys()
     tap(panel, "关闭")
     pad = screen()
-    assert "1234" in pad
+    assert "*123#" in pad
     tap(pad, "连接 U30 Pro")
     tap(screen(), "离线体验")
     tap(screen(), "通话记录")
@@ -84,7 +85,7 @@ def exercise(serial):
     tap(screen(), "离线体验")
     tap(screen(), "退出体验")
     assert "连接 U30 Pro" in screen()
-    print("Unpaired keypad, connection sheet, missed filter and SMS conversation passed.")
+    print("Unpaired 12-key pad, service code editing, connection sheet, missed filter and SMS conversation passed.")
 
 
 if __name__ == "__main__":

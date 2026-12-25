@@ -14,6 +14,7 @@ public final class Gateway {
  final Routes routes;
  final java.util.concurrent.atomic.AtomicBoolean sending=new java.util.concurrent.atomic.AtomicBoolean();
  final TelephonyManager phone;
+ final UssdRadio ussdRadio;
  final Pairing pairing;
  final LanConfig config;
  final java.util.concurrent.ScheduledExecutorService deadlines=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
@@ -35,6 +36,7 @@ public final class Gateway {
   KeyManagerFactory km=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());km.init(ks,new char[0]);
   tls=SSLContext.getInstance("TLS");tls.init(km.getKeyManagers(),null,null);
   pairing=new Pairing(Paths.get("."));
+  ussdRadio=new UssdRadio(phone);
  }
  boolean line(){return SubscriptionManager.getDefaultVoiceSubscriptionId()==config.subscription && cardSubscription()==config.subscription && config.operator.equals(phone.getSimOperator());}
  void authenticate(Wire w)throws Exception{
@@ -103,6 +105,16 @@ public final class Gateway {
    }
    owned=false;offhook=false;owner.compareAndSet(this,null);
   }
+  boolean claimCall(boolean incoming){
+   synchronized(owner){
+    return (incoming||!sending.get())&&owner.compareAndSet(null,this);
+   }
+  }
+  boolean reserveSend(){
+   synchronized(owner){
+    return !owned&&state.equals("idle")&&owner.get()==null&&sending.compareAndSet(false,true);
+   }
+  }
   synchronized void action(String msg)throws Exception{
    int cs=phone.getCallStateForSubscription();
    if(msg.equals("end")){
@@ -115,16 +127,16 @@ public final class Gateway {
     return;
    }
    if(owned)return;
-   if(sending.get()){reject("busy");return;}
+   if(sending.get()&&cs!=1){reject("busy");return;}
    if(!line()){reject("nosim");return;}
    if(msg.equals("answer")&&cs==1&&state.equals("ring")){
-    if(!owner.compareAndSet(null,this)){reject("busy");return;}
+    if(!claimCall(true)){reject("busy");return;}
     owned=true;started=Wire.now();send("connecting");
     if(phone.getCallStateForSubscription()==1)command("/system/bin/input","keyevent","KEYCODE_HEADSETHOOK");
    }else if(msg.startsWith("dial:")&&cs==0&&state.equals("idle")){
     String number=msg.substring(5);
     if(!permitted(number)){reject("invalid");return;}
-    if(!owner.compareAndSet(null,this)){reject("busy");return;}
+    if(!claimCall(false)){reject("busy");return;}
     owned=true;started=Wire.now();send("dialing");
     if(!command("/system/bin/am","start","--user","0","-a","android.intent.action.CALL","-d","tel:"+number)){
      hang();send("ended");
@@ -160,9 +172,24 @@ public final class Gateway {
     if(tx==null&&routes.audio.getMode()==AudioManager.MODE_IN_CALL&&active())audio();
    }else if(cs==0&&(offhook||Wire.now()-started>5500)){
     stopAudio();owned=offhook=false;owner.compareAndSet(this,null);send("ended");
-   }else if(cs==1&&Wire.now()-started>4000){
-    owned=false;owner.compareAndSet(this,null);send("ring");
+   }else if(cs==1&&(offhook||Wire.now()-started>4000)){
+    // Do not carry the previous audio route into a new ringing session.
+    stopAudio();owned=offhook=false;owner.compareAndSet(this,null);send("ring");
    }
+  }
+  void serviceCode(String message)throws IOException{
+   Ussd request=Ussd.parse(message);
+   if(!request.valid()){w.ussd(request.id,new Ussd.Reply("invalid"));return;}
+   if(!reserveSend()){w.ussd(request.id,new Ussd.Reply("busy"));return;}
+   new Thread(()->{
+    Ussd.Reply result;
+    try{
+     result=request.execute(Paths.get("ussd.ids"),()->w.open()&&!owned&&state.equals("idle")&&
+       owner.get()==null&&line()&&phone.getCallStateForSubscription()==TelephonyManager.CALL_STATE_IDLE,
+       ussdRadio,25000);
+    }finally{sending.set(false);}
+    try{if(w.open())w.ussd(request.id,result);}catch(IOException ignored){w.close();}
+   },"ussd").start();
   }
   void serve()throws Exception{
    java.util.concurrent.atomic.AtomicBoolean reading=new java.util.concurrent.atomic.AtomicBoolean();
@@ -196,11 +223,12 @@ public final class Gateway {
       watchSim.set(true);
       continue;
      }
+     if(cmd.startsWith("ussd:")){serviceCode(cmd);continue;}
      if(cmd.startsWith("post:")){
       if(!cmd.matches("post:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))throw new IOException("not authorized");
       String id=cmd.substring(5);
       String peer=w.text(32), text=w.text(2680);
-      if(owned || !state.equals("idle") || owner.get()!=null || !line() || !sending.compareAndSet(false,true)){
+      if(!line()||!reserveSend()){
        w.send("sms:"+id+":busy");continue;
       }
       new Thread(()->{

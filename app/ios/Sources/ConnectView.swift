@@ -92,7 +92,7 @@ struct ConnectView: View {
                     }
                 }
             }
-            Button("移除此设备", role: .destructive) { confirm = true }.disabled(model.sending)
+            Button("移除此设备", role: .destructive) { confirm = true }.disabled(model.sending || model.submittingService)
                 .confirmationDialog("将清除本机的连接设置和同步记录。网关上的授权和记录会保留。",
                                     isPresented: $confirm, titleVisibility: .visible) {
                     Button("移除此设备", role: .destructive) { model.disconnect() }

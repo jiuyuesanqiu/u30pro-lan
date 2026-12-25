@@ -2,13 +2,17 @@
 
 在局域网内用中兴 U30 Pro（MU5358）的 SIM 卡接打电话、看通话记录、收发短信。手机直连 U30 的 Wi-Fi 热点，无需账号或云服务器。
 
-<img src="docs/screens/ios.png" height="390" alt="iPhone 拨号盘"> <img src="docs/screens/android.png" height="390" alt="Android 通话记录"> <img src="docs/screens/sms.png" height="390" alt="Android 短信会话">
+<img src="docs/screens/ios.png" height="340" alt="iPhone 拨号盘"> <img src="docs/screens/keypad.png" height="340" alt="Android 通话中键盘"> <img src="docs/screens/android.png" height="340" alt="Android 通话记录"> <img src="docs/screens/sms.png" height="340" alt="Android 短信会话">
 
 ## 先在手机上打开
 
 [下载预览版](https://github.com/jiuyuesanqiu/u30pro-lan/releases) · [安装网关与排错](docs/INSTALL.md) · [局域网协议](docs/PROTOCOL.md)
 
 打开就是拨号盘。没有 U30 时，点上方的 **连接 U30 Pro → 离线体验**，即可查看示例通话记录和短信。体验模式不会连接网关、拨出电话或发送短信。
+
+**通话时按键**　接通后点「键盘」，即可用 0–9、`*`、`#` 操作语音菜单或拨分机。静音时也可以按键，点「收起」返回通话控制。按键通过语音上行传输，部分运营商可能无法识别。
+
+**发送服务码**　在首页输入运营商提供的单次 USSD 码，点绿色按钮，核对后再确认发送。需要 0.2.2 或更新的网关，可能变更业务或产生费用。[支持范围和网关升级](docs/INSTALL.md#服务码与通话按键)
 
 从源码开始，在 macOS 或 Linux 终端执行以下命令。需要 Git 和 Python 3.9+。
 

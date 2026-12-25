@@ -25,7 +25,11 @@ public final class MainActivity extends Screen implements Link.Events {
     private String state = "", error = "", sim = "", number = "", dialed = "", thread;
     private int tab=1;
     private Dialog panel;
-    private boolean missedOnly;
+    private boolean missedOnly, tonePad;
+    private UUID serviceId;
+    private String serviceMessage;
+    private AlertDialog serviceDialog;
+    private final Runnable serviceTimeout = () -> finishService("timeout", "");
     private View backspace;
     private TextView digits, duration;
     private EditText recipient, body;
@@ -56,6 +60,8 @@ public final class MainActivity extends Screen implements Link.Events {
     }
     @Override public void onStop() {
         foreground=false;
+        hideServiceResult();
+        dismissConfirmation();
         if (inCall()) toast("已离开前台，连接中断，请核对通话状态");
         disconnect();
         super.onStop();
@@ -82,9 +88,11 @@ public final class MainActivity extends Screen implements Link.Events {
         }
     };
     private void stopAudio() {
+        tonePad=false;
         if (link != null && link.audio != null) {
-            link.audio.stop();
-            link.audio = null;
+            Duplex old=link.audio;
+            link.audio=null;
+            old.stop();
         }
         speaker = false;
         started = 0;
@@ -98,6 +106,7 @@ public final class MainActivity extends Screen implements Link.Events {
         if (link != null) { link.closeLink(); link=null; }
         if (pending != null) finishSMS("unknown");
         state=""; sim=""; dialed=""; requesting=false; micLink=null;
+        if (serviceId!=null) finishService("timeout","");
     }
     @Override public void lost(Link source, String message) {
         if (source != link) return;
@@ -106,7 +115,7 @@ public final class MainActivity extends Screen implements Link.Events {
         show();
         handler.postDelayed(reconnect,3500);
     }
-    private boolean idle() { return !requesting && "idle".equals(state) && link != null; }
+    private boolean idle() { return serviceId==null && !requesting && "idle".equals(state) && link != null; }
     private boolean inCall() { return state.matches("dialing|connecting|active|ring"); }
     @Override public void state(Link source,String next) {
         if (source != link) return;
@@ -135,6 +144,7 @@ public final class MainActivity extends Screen implements Link.Events {
         }
         error="";
         if (next.equals("invalid")) {
+            if (serviceId!=null) { finishService("legacy",""); return; }
             toast("网关拒绝了此操作，请检查号码与线路");
             requesting=false;
             return;
@@ -147,16 +157,17 @@ public final class MainActivity extends Screen implements Link.Events {
         requesting=false;
         if (next.equals("active") && source.audio==null) {
             try {
-                source.audio = new Duplex(this,source);
-                source.audio.start(() -> handler.post(() -> {
-                    if (link == source && source.audio != null) lost(source,"通话音频不可用，已断开");
+                Duplex current=new Duplex(this,source);
+                source.audio=current;
+                current.start(() -> handler.post(() -> {
+                    if (link == source && source.audio == current) lost(source,"通话音频不可用，已断开");
                 }));
                 started=SystemClock.elapsedRealtime();
                 handler.post(clock);
             } catch (RuntimeException e) { lost(source,"请检查麦克风权限"); return; }
-        } else if (!inCall()) {
+        } else if (!next.equals("active")) {
             stopAudio();
-            dialed="";
+            if (!inCall() || next.equals("ring")) dialed="";
             if (idle()) { source.sync(0,true); source.sync(1,true); }
         }
         show();
@@ -216,6 +227,7 @@ public final class MainActivity extends Screen implements Link.Events {
     }
     private String statusText() {
         if (demo) return "离线体验";
+        if (serviceId!=null) return "正在等待运营商回复";
         if (pairing==null) return "连接 U30 Pro";
         if (state.isEmpty()) return error.isEmpty()?"正在连接":"重连";
         if (state.equals("nosim")) return "请检查 SIM 卡";
@@ -231,7 +243,8 @@ public final class MainActivity extends Screen implements Link.Events {
         body=recipient=null;
         root.removeAllViews();
         backdrop(inCall());
-        if (inCall()) { dismissConfirmation(); dismissPanel(); callScreen(); return; }
+        if (inCall()) { hideServiceResult(); dismissConfirmation(); dismissPanel(); callScreen(); return; }
+        showServiceResult();
         if (panel!=null && !manual) updatePanel();
         if (tab==2 && thread!=null) { compose(); return; }
         if (tab==1) keypad();
@@ -264,6 +277,7 @@ public final class MainActivity extends Screen implements Link.Events {
     }
     private void go(int i) { hideIM(); tab=i; thread=null; show(); }
     @Override public void onBackPressed() {
+        if (tonePad) { tonePad=false; show(); return; }
         if (inCall()) { toast("请先结束通话"); return; }
         if (thread!=null) go(2);
         else if (tab!=1) go(1);
@@ -277,6 +291,7 @@ public final class MainActivity extends Screen implements Link.Events {
         manual=false;
     }
     private void manage() {
+        if (serviceId!=null) { toast("正在等待运营商回复"); return; }
         if (panel==null) {
             hideIM();
             panel=new Dialog(this,android.R.style.Theme_Material_Dialog_NoActionBar);
@@ -424,56 +439,75 @@ public final class MainActivity extends Screen implements Link.Events {
         box.addView(digits,fit(FULL,Math.min(size,72)));
         space(box,10);
 
-        String[] letters = {"", "ABC","DEF","GHI","JKL","MNO","PQRS","TUV","WXYZ"};
-        int gap=Math.min(16,size/6);
-        for (int i=0;i<5;i++) {
+        keyRows(box,w,size,null);
+        space(box,Math.min(16,size/6)+6);
+        LinearLayout actions=row();
+        flex(actions, new Space(this));
+        LinearLayout call=column();
+        call.addView(actionIcon("phone","拨打",WHITE,GREEN,size,()->call(number)),fit(size,size));
+        flex(actions,call);
+        LinearLayout erase=column();
+        backspace=actionIcon("delete","删除号码",INK,CLEAR,54,()->{
+            if (!number.isEmpty()) number=number.substring(0,number.length()-1);
+            updateDigits();
+        });
+        backspace.setOnLongClickListener(v -> { number=""; updateDigits(); return true; });
+        erase.addView(backspace,fit(54,54));
+        flex(actions,erase);
+        box.addView(actions,fit(w,WRAP));
+        space(box,24);
+        updateDigits();
+    }
+
+    // A non-null owner binds the in-call keys to one active audio session.
+    private void keyRows(LinearLayout box,int w,int size,Duplex owner) {
+        String[] letters={"","ABC","DEF","GHI","JKL","MNO","PQRS","TUV","WXYZ"};
+        int color=owner==null?INK:WHITE;
+        for (int i=0;i<4;i++) {
             LinearLayout line=row();
             for (int j=0;j<3;j++) {
                 int k=i*3+j;
-                LinearLayout slot=column();
-                if (k<9 || k==10) {
-                    String digit=k==10?"0":Integer.toString(k+1);
-                    LinearLayout key=column();
-                    key.setGravity(Gravity.CENTER);
-                    TextView digitView=label(digit,Math.min(38,size*45/100),INK);
+                String digit=String.valueOf(Dtmf.KEYS.charAt(k));
+                LinearLayout slot=column(), key=column();
+                key.setGravity(Gravity.CENTER);
+                if (k==9 || k==11) {
+                    key.addView(new Symbol(this,digit,color),fit(size*2/5,size*2/5));
+                } else {
+                    TextView digitView=label(digit,Math.min(38,size*45/100),color);
                     digitView.setIncludeFontPadding(false);
                     key.addView(digitView);
                     if (k<9) {
-                        TextView abc=bold(label(letters[k],11,INK));
+                        TextView abc=bold(label(letters[k],11,color));
                         abc.setLetterSpacing(.17f);
                         abc.setIncludeFontPadding(false);
                         key.addView(abc);
                     }
-                    key.setContentDescription(digit);
-                    click(key,KEY,size/2,()->{
-                        key.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                        if (number.length()<15) { number+=digit; updateDigits(); }
-                    });
-                    slot.addView(key,fit(size,size));
-                } else if (k==13) {
-                    slot.addView(actionIcon("phone","拨打",WHITE,GREEN,size,()->call(number)),fit(size,size));
-                } else if (k==14) {
-                    backspace=actionIcon("delete","删除号码",INK,CLEAR,54,()->{
-                        if (!number.isEmpty()) number=number.substring(0,number.length()-1);
-                        updateDigits();
-                    });
-                    backspace.setOnLongClickListener(v -> { number=""; updateDigits(); return true; });
-                    slot.addView(backspace,fit(54,54));
                 }
+                key.setContentDescription(digit);
+                key.setSoundEffectsEnabled(owner==null);
+                click(key,owner==null?KEY:0x38ffffff,size/2,()->{
+                    if (owner==null) {
+                        if (inCall() || number.length()>=15) return;
+                        number+=digit;
+                        updateDigits();
+                    } else {
+                        if (!tonePad || !active(owner)) return;
+                        if (!owner.tone(digit.charAt(0))) { toast("按键过快，请稍后再试"); return; }
+                    }
+                    key.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                });
+                slot.addView(key,fit(size,size));
                 flex(line,slot);
             }
             box.addView(line,fit(w,WRAP));
-            if (i<4) space(box,i==3?gap+6:gap);
+            if (i<3) space(box,Math.min(16,size/6));
         }
-        space(box,24);
-        updateDigits();
     }
     private void paste() {
         ClipData clip=getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
         if (clip==null || clip.getItemCount()==0) return;
-        String n=String.valueOf(clip.getItemAt(0).getText()).replaceAll("[ ()-]","")
-            .replaceFirst("^[+]86(?=1[3-9][0-9]{9}$)","");
-        if (!n.matches("[0-9]{1,15}")) { toast("剪贴板中没有可用号码"); return; }
+        String n=Protocol.pastedNumber(String.valueOf(clip.getItemAt(0).getText()));
+        if (n.isEmpty()) { toast("剪贴板中没有可用号码"); return; }
         number=n;
         updateDigits();
     }
@@ -486,14 +520,63 @@ public final class MainActivity extends Screen implements Link.Events {
         if (demo) { toast("体验模式不会拨打电话"); return; }
         if (!paired || state.isEmpty()) { manage(); return; }
         if (!idle() || pending!=null) { toast("线路暂不可用，请稍后再试"); return; }
+        if (Protocol.hasSymbols(value)) {
+            if (Protocol.isServiceCode(value)) confirmService(value);
+            else toast("仅支持单次服务码。拨分机或使用语音菜单，请在接通后打开键盘");
+            return;
+        }
         String n=value.replaceFirst("^[+]86(?=1[3-9][0-9]{9}$)","");
         if (!Protocol.canCall(n)) { toast("请输入受支持的大陆手机号、固话或服务号码"); return; }
         Link session=link;
         confirm("拨打 "+n+"？","将使用 U30 Pro 的 SIM 卡，通话时请保持应用在前台。","拨打",()->{
-            if (session!=link || !idle()) return;
+            if (session!=link || !idle() || pending!=null) return;
             dialed=n;
             microphone(false);
         });
+    }
+    private void confirmService(String code) {
+        Link session=link;
+        confirm("发送服务码 "+code+"？","通过 U30 Pro 发送到运营商，可能变更业务或产生费用。","发送",()->{
+            if (!foreground || session!=link || !idle() || pending!=null) return;
+            serviceId=UUID.randomUUID();
+            session.send(Protocol.serviceRequest(serviceId,code));
+            handler.postDelayed(serviceTimeout,35000);
+            number="";
+            show();
+        });
+    }
+    @Override public void serviceReply(Link source,Protocol.ServiceReply reply) {
+        if (link==source && reply.id.equals(serviceId)) finishService(reply.status,reply.body);
+    }
+    private void finishService(String status,String text) {
+        if (serviceId==null) return;
+        serviceId=null;
+        handler.removeCallbacks(serviceTimeout);
+        switch (status) {
+            case "ok": serviceMessage=text.trim().isEmpty()?"运营商未返回内容":text; break;
+            case "legacy": serviceMessage="当前网关不支持服务码，请升级 U30 Pro 网关。"; break;
+            case "busy": serviceMessage="线路忙，服务码未发送。"; break;
+            case "unavailable": serviceMessage="当前线路无法使用服务码。"; break;
+            case "invalid": serviceMessage="不支持此服务码。"; break;
+            case "failed": serviceMessage="服务码请求失败。"; break;
+            default: serviceMessage="暂时无法确认结果，请先向运营商核实，勿重复发送。";
+        }
+        if (foreground && !inCall()) show();
+    }
+    private void showServiceResult() {
+        if (!foreground || serviceMessage==null || serviceDialog!=null) return;
+        serviceDialog=new AlertDialog.Builder(this,dark?android.R.style.Theme_Material_Dialog_Alert:
+                android.R.style.Theme_Material_Light_Dialog_Alert)
+            .setTitle("服务码结果").setMessage(serviceMessage)
+            .setPositiveButton("好",(d,w)->{ serviceMessage=null; serviceDialog=null; })
+            .setOnCancelListener(d->{ serviceMessage=null; serviceDialog=null; }).create();
+        serviceDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        serviceDialog.show();
+    }
+    private void hideServiceResult() {
+        // Keep the reply only in memory while an incoming call takes priority.
+        if (serviceDialog!=null) serviceDialog.dismiss();
+        serviceDialog=null;
     }
     private void microphone(boolean answer) {
         micLink = link; micAnswer=answer;
@@ -521,43 +604,69 @@ public final class MainActivity extends Screen implements Link.Events {
         }
     };
     private String time(long seconds) { return String.format(Locale.ROOT,"%02d:%02d",seconds/60,seconds%60); }
+    private boolean active(Duplex owner) {
+        return foreground && state.equals("active") && owner!=null && link!=null && owner==link.audio;
+    }
+    private void hangup() {
+        if (link==null || !inCall()) return;
+        if (link.audio!=null) stopAudio();
+        link.send("end");
+    }
     private void callScreen() {
         hideIM();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout box=scroll(root,22);
         box.setGravity(Gravity.CENTER);
         boolean ring=state.equals("ring");
-        box.addView(label(ring?"来电":state.equals("active")?"通话中":state.equals("dialing")?"正在拨号":"正在接通",18,0xffc9cbd3));
-        space(box,10);
-        box.addView(bold(label(dialed.isEmpty()||ring?"未知号码":dialed,34,WHITE)));
+        Duplex d=link.audio;
+        boolean expanded=tonePad && active(d);
+        if (!expanded) {
+            box.addView(label(ring?"来电":state.equals("active")?"通话中":state.equals("dialing")?"正在拨号":"正在接通",18,0xffc9cbd3));
+            space(box,10);
+        }
+        box.addView(bold(label(dialed.isEmpty()||ring?"未知号码":dialed,expanded?24:34,WHITE)));
         duration=label(started==0?"":time((SystemClock.elapsedRealtime()-started)/1000),20,0xffc9cbd3);
         box.addView(duration);
-        space(box,Math.min(174,getResources().getConfiguration().screenHeightDp/5));
-        Duplex d=link.audio;
-        if (d!=null) {
-            LinearLayout actions=row();
-            for(int i=0;i<2;i++) {
-                boolean mic=i==0, selected=mic?d.muted:speaker;
-                String name=mic?"静音":"免提";
-                LinearLayout slot=column();
-                View key=actionIcon(mic?"mic":"speaker",name,selected?0xff252633:WHITE,
-                        selected?WHITE:0x38ffffff,72,()->{
-                    if (mic) d.muted=!d.muted;
-                    else { speaker=!speaker; d.speaker(speaker); }
-                    show();
-                });
-                key.setSelected(selected);
-                slot.addView(key,fit(72,72));
-                space(slot,8); slot.addView(label(name,15,WHITE));
-                if (!mic) space(actions,54);
-                actions.addView(slot);
+        int h=getResources().getConfiguration().screenHeightDp;
+        int w=Math.min(334,getResources().getConfiguration().screenWidthDp-48);
+        if (expanded) {
+            space(box,24);
+            int size=Math.max(48,Math.min(76,Math.min((h-292)/5,w/3-10)));
+            keyRows(box,w,size,d);
+            space(box,28);
+        } else {
+            space(box,Math.min(174,h/5));
+            if (active(d)) {
+                LinearLayout actions=row();
+                int size=Math.min(72,w/3-10);
+                for(int i=0;i<3;i++) {
+                    boolean mic=i==0, keypad=i==1, selected=mic?d.muted:!keypad && speaker;
+                    String name=mic?"静音":keypad?"键盘":"免提";
+                    LinearLayout slot=column();
+                    View key=actionIcon(mic?"mic":keypad?"dial":"speaker",name,selected?0xff252633:WHITE,
+                            selected?WHITE:0x38ffffff,size,()->{
+                        if (!active(d)) return;
+                        if (mic) d.muted=!d.muted;
+                        else if (keypad) tonePad=true;
+                        else { speaker=!speaker; d.speaker(speaker); }
+                        show();
+                    });
+                    key.setSelected(selected);
+                    slot.addView(key,fit(size,size));
+                    space(slot,8); slot.addView(label(name,15,WHITE));
+                    flex(actions,slot);
+                }
+                box.addView(actions,fit(w,WRAP)); space(box,54);
             }
-            box.addView(actions); space(box,54);
         }
         LinearLayout buttons=row();
         LinearLayout end=column();
-        end.addView(actionIcon("end",ring?"拒接":"挂断",WHITE,RED,78,()->link.send("end")),fit(78,78));
-        buttons.addView(end);
+        end.addView(actionIcon("end",ring?"拒接":"挂断",WHITE,RED,78,this::hangup),fit(78,78));
+        if (expanded) {
+            flex(buttons,new Space(this));
+            flex(buttons,end);
+            flex(buttons,button("收起",WHITE,CLEAR,()->{tonePad=false; show();}));
+        } else buttons.addView(end);
         if (ring) {
             space(end,10); end.addView(label("拒接",16,WHITE));
             space(buttons,78);
@@ -566,7 +675,7 @@ public final class MainActivity extends Screen implements Link.Events {
             space(answer,10); answer.addView(label("接听",16,WHITE));
             buttons.addView(answer);
         }
-        box.addView(buttons);
+        box.addView(buttons,fit(expanded?w:WRAP,WRAP));
     }
     private String date(long millis) {
         boolean today=android.text.format.DateUtils.isToday(millis);
