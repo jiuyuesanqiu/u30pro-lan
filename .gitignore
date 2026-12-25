@@ -25,3 +25,5 @@ app/ios/U30LAN.xcodeproj/*
 pairing.sha256
 pairing.html
 pairing.txt
+ussd.ids
+ussd.ids.tmp

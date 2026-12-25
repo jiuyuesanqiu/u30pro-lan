@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /** No Android dependencies: the same codec is exercised by the host tests. */
 final class Protocol {
-    static final int AUDIO = 640, SMS = 65535, CALLS = 65534;
+    static final int AUDIO = 640, SMS = 65535, CALLS = 65534, USSD = 65533;
 
     static final class Pairing {
         final byte[] cert;
@@ -51,6 +51,41 @@ final class Protocol {
         out.write(bytes);
     }
 
+    static String pastedNumber(String text) {
+        String n = text.trim();
+        // Never transform service strings into ordinary calls, or repair malformed service codes.
+        if (!hasSymbols(n)) n = n.replaceAll("[ ()-]","").replaceFirst("^[+]86(?=1[3-9][0-9]{9}$)","");
+        return n.matches("[0-9*#]{1,15}") ? n : "";
+    }
+
+    static boolean hasSymbols(String n) {
+        return n.indexOf('*') >= 0 || n.indexOf('#') >= 0;
+    }
+
+    static boolean isServiceCode(String n) {
+        return n.matches("(?:[*#]|[*]#)[0-9]{2,6}#");
+    }
+
+    static String serviceRequest(UUID id, String code) {
+        if (!isServiceCode(code)) throw new IllegalArgumentException();
+        return "ussd:" + id + ":" + code;
+    }
+
+    static final class ServiceReply {
+        final UUID id;
+        final String status, body;
+
+        ServiceReply(Object id, Object status, Object body) throws IOException {
+            if (!(id instanceof String) || !(status instanceof String) || !(body instanceof String)
+                    || !((String)id).matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+                    || !((String)status).matches("ok|busy|invalid|failed|timeout|unavailable"))
+                throw new IOException("invalid USSD reply");
+            this.id = UUID.fromString((String)id);
+            this.status = (String)status;
+            this.body = (String)body;
+        }
+    }
+
     static boolean canCall(String n) {
         return n.matches("1[3-9][0-9]{9}|10000|10001|10086|10010|0[1-9][0-9]{8,10}|400[0-9]{7}");
     }
@@ -70,7 +105,10 @@ final class Protocol {
     }
 
     static byte[] read(DataInputStream in, int size) throws IOException {
-        if (size == SMS || size == CALLS) {
+        if (size == USSD) {
+            size = in.readInt();
+            if (size < 1 || size > 4096) throw new IOException("USSD length");
+        } else if (size == SMS || size == CALLS) {
             size = in.readInt();
             if (size < 2 || size > 65536) throw new IOException("page");
         } else if (size == 0) size = AUDIO;

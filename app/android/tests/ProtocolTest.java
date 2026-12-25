@@ -22,7 +22,58 @@ public final class ProtocolTest {
     private static DataInputStream data(byte[] bytes) {
         return new DataInputStream(new ByteArrayInputStream(bytes));
     }
+    private static void serviceCodes() throws Exception {
+        UUID id=UUID.randomUUID();
+        assert Protocol.pastedNumber(" 100-10 ").equals("10010");
+        assert Protocol.pastedNumber("12*3#4").equals("12*3#4");
+        assert Protocol.pastedNumber("  *#123# ").equals("*#123#");
+        for (String invalid : new String[]{"*#12-3#", "10086,1", "10086p1", "* 123#", "*x10010#", "1234567890123456"})
+            assert Protocol.pastedNumber(invalid).isEmpty();
+        for (String code : new String[]{"*12#","#12#","*#06#","*123#","*#123456#"}) {
+            assert Protocol.hasSymbols(code);
+            assert !Protocol.canCall(code);
+            assert Protocol.isServiceCode(code);
+            assert Protocol.serviceRequest(id,code).equals("ussd:"+id+":"+code);
+            one.u30.voice.ServiceInterop.check(Protocol.serviceRequest(id,code),id.toString(),code);
+        }
+        for (String code : new String[]{"*","#","*1#","**123#","10086#","#1234567#","*123*456#","*##06#","*123#\n"}) {
+            assert Protocol.hasSymbols(code);
+            assert !Protocol.canCall(code);
+            assert !Protocol.isServiceCode(code);
+            try { Protocol.serviceRequest(id,code); throw new AssertionError("invalid code accepted"); }
+            catch (IllegalArgumentException expected) {}
+        }
+        assert !Protocol.isServiceCode("10086") && Protocol.canCall("10086");
+
+        byte[] response=("{\"id\":\""+id+"\",\"status\":\"ok\",\"body\":\"已办理\"}").getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream packets=new ByteArrayOutputStream();
+        DataOutputStream out=new DataOutputStream(packets);
+        out.writeShort(0xfffd); out.writeInt(response.length); out.write(response); out.writeUTF("ping");
+        DataInputStream input=data(packets.toByteArray());
+        assert Arrays.equals(response,Protocol.read(input,input.readUnsignedShort()));
+        assert input.readUTF().equals("ping");
+        for (int size : new int[]{-1,0,4097,Integer.MAX_VALUE}) {
+            byte[] length=java.nio.ByteBuffer.allocate(4).putInt(size).array();
+            try { Protocol.read(data(length),Protocol.USSD); throw new AssertionError("invalid USSD frame size"); }
+            catch (IOException expected) { assert !(expected instanceof EOFException); }
+        }
+        byte[] max=new byte[4100]; max[2]=16;
+        assert Protocol.read(data(max),Protocol.USSD).length==4096;
+        for (String status : new String[]{"ok","invalid","failed","timeout","unavailable","busy"}) {
+            Protocol.ServiceReply reply=new Protocol.ServiceReply(id.toString(),status,"回执");
+            assert reply.id.equals(id) && !reply.id.equals(UUID.randomUUID());
+            assert reply.status.equals(status) && reply.body.equals("回执");
+        }
+        for (Object[] fields : new Object[][]{{"bad","ok",""}, {id.toString(),"new",""},
+                {id.toString(),null,""}, {id.toString(),"ok",10}}) {
+            try { new Protocol.ServiceReply(fields[0],fields[1],fields[2]); throw new AssertionError("invalid result"); }
+            catch (IOException expected) {}
+        }
+        System.out.println("Android USSD: dial string preservation, one-shot format, framing and response validation passed");
+    }
     public static void main(String[] args) throws Exception {
+        DtmfTest.run();
+        serviceCodes();
         Path dir=Paths.get(args[0]);
         KeyPairGenerator keys = KeyPairGenerator.getInstance("EC");
         keys.initialize(new ECGenParameterSpec("secp256r1"));

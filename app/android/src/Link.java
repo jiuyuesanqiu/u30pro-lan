@@ -19,6 +19,7 @@ final class Link extends Thread {
     interface Events {
         void state(Link link, String event);
         void page(Link link, boolean calls, String json);
+        void serviceReply(Link link, Protocol.ServiceReply reply);
         void lost(Link link, String reason);
     }
     private static final String HOST = "192.168.0.1";
@@ -120,6 +121,13 @@ final class Link extends Thread {
                         if (type == 0) {
                             Duplex d = audio;
                             if (d != null) d.play(data);
+                        } else if (type == Protocol.USSD) {
+                            if (!authenticated) throw new IOException();
+                            String raw = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString();
+                            org.json.JSONObject json = new org.json.JSONObject(raw);
+                            Protocol.ServiceReply reply = new Protocol.ServiceReply(
+                                json.get("id"), json.get("status"), json.get("body"));
+                            main.post(() -> events.serviceReply(this, reply));
                         } else if (type == Protocol.SMS || type == Protocol.CALLS) {
                             if (!authenticated) throw new IOException();
                             main.post(() -> events.page(this, type == Protocol.CALLS, new String(data, StandardCharsets.UTF_8)));
@@ -153,7 +161,11 @@ final class Link extends Thread {
             new Thread(() -> { try { s.close(); } catch (IOException ignored) {} }).start();
         }
     }
-    synchronized void write(byte[] packet) throws IOException {
+    // Re-check ownership under the writer lock: a late audio thread must not write into a new call.
+    synchronized void writeAudio(Duplex source, byte[] packet) throws IOException {
+        if (source == audio) write(packet);
+    }
+    private synchronized void write(byte[] packet) throws IOException {
         if (closed) throw new IOException();
         out.write(packet);
     }

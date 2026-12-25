@@ -26,6 +26,18 @@ final class Symbol extends View {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(2);
         switch(name) {
+            case "*":
+                p.setStrokeWidth(2.6f);
+                for (int i=0;i<3;i++) {
+                    line(c,12,4,12,20);
+                    c.rotate(60,12,12);
+                }
+                break;
+            case "#":
+                p.setStrokeWidth(2.2f);
+                line(c,9.8f,3,6.8f,21); line(c,17.2f,3,14.2f,21);
+                line(c,4,8.5f,21,8.5f); line(c,3,15.5f,20,15.5f);
+                break;
             case "dial":
                 p.setStyle(Paint.Style.FILL);
                 for(int y=5;y<=19;y+=7) for(int x=5;x<=19;x+=7) c.drawCircle(x,y,2.7f,p);

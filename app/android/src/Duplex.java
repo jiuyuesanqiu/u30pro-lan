@@ -12,6 +12,7 @@ final class Duplex {
     private final int oldMode;
     private final boolean oldSpeaker;
     private final Link link;
+    private final Dtmf tones = new Dtmf();
     private volatile boolean stopped;
     volatile boolean muted;
     private Thread tx, rx;
@@ -33,10 +34,15 @@ final class Duplex {
                 mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 16000, ch, pcm, size);
                 mic.startRecording();
                 byte[] packet = new byte[642];
-                while (!stopped) {
-                    if (mic.read(packet,2,640) != 640) throw new IOException();
-                    if (muted) java.util.Arrays.fill(packet, (byte)0);
-                    if (!stopped) link.write(packet);
+                try {
+                    while (!stopped) {
+                        if (mic.read(packet,2,640) != 640) throw new IOException();
+                        if (!tones.render(packet, muted)) break;
+                        if (!stopped) link.writeAudio(this, packet);
+                    }
+                } finally {
+                    java.util.Arrays.fill(packet, (byte)0);
+                    tones.close();
                 }
             } catch (Exception e) { if (!stopped) failed.run(); }
             finally { if (mic != null) mic.release(); }
@@ -77,8 +83,10 @@ final class Duplex {
             }
         } else manager.setSpeakerphoneOn(enabled);
     }
+    boolean tone(char key) { return !stopped && tones.offer(key); }
     void stop() {
         stopped = true;
+        tones.close();
         if (tx != null) tx.interrupt();
         if (rx != null) rx.interrupt();
         if (android.os.Build.VERSION.SDK_INT >= 31) manager.clearCommunicationDevice();

@@ -17,6 +17,15 @@ final class Wire implements Closeable {
   if(msg.length()>64)throw new IOException();
   out.writeUTF(msg);out.flush();
  }
+ synchronized void ussd(String id,Ussd.Reply result)throws IOException{
+  byte[] json;
+  try {
+   json=new org.json.JSONObject().put("id",id).put("status",result.status).put("body",result.body)
+      .toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+  }catch(org.json.JSONException e){throw new IOException("USSD response");}
+  if(json.length<1||json.length>Ussd.MAX_REPLY)throw new IOException("USSD length");
+  out.writeShort(0xfffd);out.writeInt(json.length);out.write(json);out.flush();
+ }
  synchronized void calls(byte[] json)throws IOException{
   if(json.length<2||json.length>Inbox.MAX_BYTES)throw new IOException();
   out.writeShort(0xfffe);out.writeInt(json.length);out.write(json);out.flush();

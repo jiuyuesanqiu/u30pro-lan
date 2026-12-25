@@ -24,6 +24,11 @@ final class LanModel: ObservableObject {
     @Published private(set) var started: Date?
     @Published var muted = false
     @Published var speaker = true
+    @Published private(set) var submittingService = false
+    @Published var serviceResult: String?
+    @Published private(set) var toneError = ""
+    @Published private(set) var ending = false
+    private var tones = U30DTMF()
     private var secret: Data?
     private var audio: U30Audio?
     private let startup = U30AudioStartup()
@@ -50,6 +55,10 @@ final class LanModel: ObservableObject {
         #if DEBUG
         #if targetEnvironment(simulator)
         if CommandLine.arguments.contains("-offlineUITest") { return }
+        if CommandLine.arguments.contains("-offlineCallTest") {
+            link.simulateCall("ring")
+            return
+        }
         #endif
         if CommandLine.arguments.contains("-preview") {
             showPreview()
@@ -72,7 +81,7 @@ final class LanModel: ObservableObject {
     }
 
     func connect(_ entry: Enrollment, saved: Bool = false) {
-        guard !preview, !link.inCall, !sending else { return }
+        guard !preview, !link.inCall, !sending, !submittingService else { return }
         loadKey()
         guard let secret else { return }
         notice = ""
@@ -84,8 +93,9 @@ final class LanModel: ObservableObject {
     }
 
     func disconnect() {
-        guard !link.inCall, !sending else { return }
+        guard !link.inCall, !sending, !submittingService else { return }
         revision += 1
+        serviceResult = nil
         if paired && !preview { UserDefaults.standard.removeObject(forKey: Self.preference) }
         link.configure(nil, secret: nil)
         if !pairing {
@@ -135,7 +145,9 @@ final class LanModel: ObservableObject {
         }
     }
 
-    var ready: Bool { !preview && link.canDial && !link.inCall && !sending }
+    var ready: Bool { !preview && link.canDial && !link.inCall && !sending && !submittingService }
+    var serviceConfirmation: Bool { U30Service.valid(destination) }
+    var keypadAvailable: Bool { link.inCall && link.state == "active" && !ending && !preview }
 
     var deviceLabel: String {
         if preview { return "离线体验" }
@@ -146,21 +158,40 @@ final class LanModel: ObservableObject {
 
     // Only request confirmation while connected. Never queue a call across pairing.
     func requestCall(_ value: String) {
-        guard !preview else { notice = "离线体验不会拨打电话。"; return }
+        guard !sending && !submittingService else { return }
+        let symbolic = U30DialInput.isSymbolic(value)
+        guard !symbolic || U30Service.valid(value) else {
+            notice = "服务码仅支持以 *、# 或 *# 开头，后接 2 至 6 位数字和 #。"
+            return
+        }
+        guard !preview else {
+            notice = symbolic ? "离线体验不会发送服务码。" : "离线体验不会拨打电话。"
+            return
+        }
         guard ready else { showingDevice = true; return }
         guard !value.isEmpty else {
             if let previous = calls.first(where: { $0.type == 2 && !$0.peer.isEmpty }) {
-                number = Self.localNumber(previous.peer)
+                number = U30DialInput.localNumber(previous.peer)
             } else { notice = "请先输入号码。" }
             return
         }
-        destination = Self.localNumber(value)
+        destination = U30DialInput.localNumber(value)
         verifyingCall = true
     }
 
-    static func localNumber(_ number: String) -> String {
-        let compact = number.filter { !$0.isWhitespace && !"()-".contains($0) }
-        return compact.hasPrefix("+86") ? String(compact.dropFirst(3)) : compact
+    func sendService(_ code: String) async {
+        guard ready, U30Service.valid(code) else { return }
+        submittingService = true
+        if number == code { number = "" }
+        destination = ""
+        let response = await link.submitService(code)
+        submittingService = false
+        serviceResult = response
+    }
+
+    func pressTone(_ key: Character) {
+        guard keypadAvailable else { return }
+        toneError = tones.enqueue(key) ? "" : "按键过快，请稍候。"
     }
 
     func placeCall(_ peer: String) async {
@@ -179,6 +210,12 @@ final class LanModel: ObservableObject {
 
     func answer() async {
         guard !preview, link.state == "ring", !link.inCall else { return }
+        #if DEBUG && targetEnvironment(simulator)
+        if CommandLine.arguments.contains("-offlineCallTest") {
+            link.simulateCall("active")
+            return
+        }
+        #endif
         guard await AVAudioApplication.requestRecordPermission() else { notice = "请在系统设置中允许麦克风访问。"; return }
         guard link.state == "ring", !link.inCall else { return }
         link.inCall = true
@@ -187,6 +224,16 @@ final class LanModel: ObservableObject {
 
     func hangup() {
         guard !preview, link.inCall || link.state == "ring" else { return }
+        if link.inCall {
+            ending = true
+            stopAudio()
+        }
+        #if DEBUG && targetEnvironment(simulator)
+        if CommandLine.arguments.contains("-offlineCallTest") {
+            link.simulateCall("ended")
+            return
+        }
+        #endif
         link.send("end")
     }
 
@@ -196,6 +243,23 @@ final class LanModel: ObservableObject {
             try AVAudioSession.sharedInstance().overrideOutputAudioPort(speaker ? .none : .speaker)
             speaker.toggle()
         } catch { notice = "无法切换音频输出。" }
+    }
+
+    private func stopAudio() {
+        tones.clear()
+        toneError = ""
+        startup.cancel()
+        audio?.stop()
+        audio = nil
+    }
+
+    private func finishCall() {
+        stopAudio()
+        ending = false
+        started = nil
+        speaker = true
+        muted = false
+        link.finished()
     }
 
     private func event(_ state: String) {
@@ -208,34 +272,38 @@ final class LanModel: ObservableObject {
         }
         switch state {
         case "ring":
+            if link.inCall { finishCall() }
             showingDevice = false
             callTitle = "未知号码"
         case "active":
-            guard link.inCall, audio == nil else { return }
+            guard keypadAvailable, audio == nil else { return }
             started = .now
-            startup.start(whileActive: { [weak self] in self?.link.state == "active" && self?.link.inCall == true },
+            #if DEBUG && targetEnvironment(simulator)
+            if CommandLine.arguments.contains("-offlineCallTest") { return }
+            #endif
+            startup.start(whileActive: { [weak self] in self?.keypadAvailable == true },
                 attempt: { [weak self] in
                     guard let self else { return }
                     let engine = U30Audio()
-                    try engine.start { [weak self] frame in
+                    try engine.start { [weak self, weak engine] frame in
                         Task { @MainActor in
-                            guard let self, !self.muted else { return }
-                            self.link.microphone(frame)
+                            // A tap can deliver asynchronously even after teardown or a new call.
+                            guard let self, let engine, self.audio === engine, self.keypadAvailable else { return }
+                            let hadTone = self.tones.pendingTone
+                            let pcm = self.tones.next(frame, muted: self.muted)
+                            if !self.link.microphone(pcm), hadTone {
+                                self.tones.clear()
+                                self.toneError = "网络繁忙，按键可能未送达。"
+                            }
                         }
                     }
                     self.audio = engine
                 }, failed: { [weak self] in self?.notice = "音频初始化失败，已请求结束通话。"; self?.hangup() })
         case "ended", "lost", "idle", "busy", "invalid", "nosim":
             if link.inCall {
-                startup.cancel()
-                audio?.stop()
-                audio = nil
-                started = nil
-                speaker = true
-                muted = false
+                finishCall()
                 if state == "lost" { notice = "连接中断，请核对通话是否已经结束。" }
                 if state == "invalid" { notice = "网关拒绝了本次操作。" }
-                link.finished()
             }
         default: break
         }

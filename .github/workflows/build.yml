@@ -35,8 +35,20 @@ jobs:
             app/android/out/U30LAN.apk
             app/android/out/SHA256SUMS
           if-no-files-found: error
+      - name: Check gateway archive
+        working-directory: gateway/voice/out
+        run: |
+          unzip -tq router.jar
+          sha256sum router.jar > SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: U30LAN-Router
+          path: |
+            gateway/voice/out/router.jar
+            gateway/voice/out/SHA256SUMS
+          if-no-files-found: error
   ios:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -49,6 +61,10 @@ jobs:
       - name: Package for iOS Simulator
         working-directory: app/ios/.derived/Build/Products/Debug-iphonesimulator
         run: |
+          arches=$(xcrun lipo -archs U30LAN.app/U30LAN)
+          for arch in arm64 x86_64; do
+            echo "$arches" | grep -qw "$arch"
+          done
           ditto -c -k --keepParent U30LAN.app U30LAN-Simulator.zip
           shasum -a 256 U30LAN-Simulator.zip > SHA256SUMS
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

@@ -201,7 +201,7 @@ private struct Conversation: View {
                     if model.sending { ProgressView().frame(width: 44, height: 44) }
                     else { Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).frame(width: 44, height: 44) }
                 }.accessibilityLabel("发送")
-                    .disabled(model.sending || target.isEmpty || draft.isEmpty)
+                    .disabled(model.sending || model.submittingService || target.isEmpty || draft.isEmpty)
             }.overlay(RoundedRectangle(cornerRadius: 23).stroke(Color(uiColor: .separator), lineWidth: 0.7))
                 .padding(.horizontal, 16).padding(.bottom, 8)
         }
