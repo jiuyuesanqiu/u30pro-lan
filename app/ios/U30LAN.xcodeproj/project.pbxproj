@@ -1,0 +1,348 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		045B977B87086A9AE8618011 /* U30Audio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 887A685B0C1C1B8D34E42068 /* U30Audio.swift */; };
+		05FC3B91CFB39A52202D7327 /* DialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45D3920035E996976C7B222E /* DialView.swift */; };
+		0994FC26F743E89D33E56BF7 /* History.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DBAF4F4E4F92FB59171965B /* History.swift */; };
+		0EBB29F52CBEC3EDDEA1A765 /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF18AF3DAAF1B4F18A3CBA2E /* MainView.swift */; };
+		10E563C50F3D16E364CC0D21 /* U30CallHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F6318357BB3380D2CF43BC4 /* U30CallHistory.swift */; };
+		16CF2EF3AF660C2D6C341D45 /* U30AudioStartup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 864E33FBA740A03A6DD54362 /* U30AudioStartup.swift */; };
+		33EDDF2B14DA6677E353958A /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6A503BAC6187575A50567E6 /* Pairing.swift */; };
+		53C222013CAE0A85F23935EF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6C74251B2644D64D82D16CFD /* Assets.xcassets */; };
+		BC40B0B612984712F236A67E /* U30.swift in Sources */ = {isa = PBXBuildFile; fileRef = 875215B5AC202E782129A8A0 /* U30.swift */; };
+		C42C8A8F0B117D8ABE98B305 /* U30SMS.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFCC5F8999714D3EFA92BC1 /* U30SMS.swift */; };
+		D182F4EC683FB7B2D5FCED40 /* ConnectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80C3FD0BC49281E23299C0E3 /* ConnectView.swift */; };
+		D1C70AB56544C1EB1BFFD34A /* LanApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991DAD07BE773760FE4CF486 /* LanApp.swift */; };
+		D422813BFE92C8002CDB80EB /* U30Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5386D25892EA908770898E0C /* U30Inbox.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		07053A81F478EC90D18BCE1A /* U30LAN.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = U30LAN.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		45D3920035E996976C7B222E /* DialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialView.swift; sourceTree = "<group>"; };
+		4F6318357BB3380D2CF43BC4 /* U30CallHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = U30CallHistory.swift; sourceTree = "<group>"; };
+		5386D25892EA908770898E0C /* U30Inbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = U30Inbox.swift; sourceTree = "<group>"; };
+		6C74251B2644D64D82D16CFD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		80C3FD0BC49281E23299C0E3 /* ConnectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectView.swift; sourceTree = "<group>"; };
+		864E33FBA740A03A6DD54362 /* U30AudioStartup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = U30AudioStartup.swift; sourceTree = "<group>"; };
+		875215B5AC202E782129A8A0 /* U30.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = U30.swift; sourceTree = "<group>"; };
+		887A685B0C1C1B8D34E42068 /* U30Audio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = U30Audio.swift; sourceTree = "<group>"; };
+		991DAD07BE773760FE4CF486 /* LanApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LanApp.swift; sourceTree = "<group>"; };
+		9DBAF4F4E4F92FB59171965B /* History.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = History.swift; sourceTree = "<group>"; };
+		AF18AF3DAAF1B4F18A3CBA2E /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
+		C6A503BAC6187575A50567E6 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
+		CEFCC5F8999714D3EFA92BC1 /* U30SMS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = U30SMS.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		3FE025109E4CC8C274FFA4F8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				07053A81F478EC90D18BCE1A /* U30LAN.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		52AFE8BDB0ED830263143986 = {
+			isa = PBXGroup;
+			children = (
+				7D619EB96B8DB5EA0A2ED984 /* Sources */,
+				3FE025109E4CC8C274FFA4F8 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7D619EB96B8DB5EA0A2ED984 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				6C74251B2644D64D82D16CFD /* Assets.xcassets */,
+				80C3FD0BC49281E23299C0E3 /* ConnectView.swift */,
+				45D3920035E996976C7B222E /* DialView.swift */,
+				9DBAF4F4E4F92FB59171965B /* History.swift */,
+				991DAD07BE773760FE4CF486 /* LanApp.swift */,
+				AF18AF3DAAF1B4F18A3CBA2E /* MainView.swift */,
+				C6A503BAC6187575A50567E6 /* Pairing.swift */,
+				875215B5AC202E782129A8A0 /* U30.swift */,
+				887A685B0C1C1B8D34E42068 /* U30Audio.swift */,
+				864E33FBA740A03A6DD54362 /* U30AudioStartup.swift */,
+				4F6318357BB3380D2CF43BC4 /* U30CallHistory.swift */,
+				5386D25892EA908770898E0C /* U30Inbox.swift */,
+				CEFCC5F8999714D3EFA92BC1 /* U30SMS.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		88D156DBC01CDAC221DA7625 /* U30LAN */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3E68ADC66807E32FAA37F5B2 /* Build configuration list for PBXNativeTarget "U30LAN" */;
+			buildPhases = (
+				9CE67699EF30B0829FADBF8A /* Sources */,
+				67E4EA07917B74D7C4A8EE6B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = U30LAN;
+			packageProductDependencies = (
+			);
+			productName = U30LAN;
+			productReference = 07053A81F478EC90D18BCE1A /* U30LAN.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		820721E7FFA40910D497E63A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					88D156DBC01CDAC221DA7625 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = E202FD9FA6876D5992476121 /* Build configuration list for PBXProject "U30LAN" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 52AFE8BDB0ED830263143986;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 3FE025109E4CC8C274FFA4F8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				88D156DBC01CDAC221DA7625 /* U30LAN */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		67E4EA07917B74D7C4A8EE6B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				53C222013CAE0A85F23935EF /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		9CE67699EF30B0829FADBF8A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D182F4EC683FB7B2D5FCED40 /* ConnectView.swift in Sources */,
+				05FC3B91CFB39A52202D7327 /* DialView.swift in Sources */,
+				0994FC26F743E89D33E56BF7 /* History.swift in Sources */,
+				D1C70AB56544C1EB1BFFD34A /* LanApp.swift in Sources */,
+				0EBB29F52CBEC3EDDEA1A765 /* MainView.swift in Sources */,
+				33EDDF2B14DA6677E353958A /* Pairing.swift in Sources */,
+				BC40B0B612984712F236A67E /* U30.swift in Sources */,
+				045B977B87086A9AE8618011 /* U30Audio.swift in Sources */,
+				16CF2EF3AF660C2D6C341D45 /* U30AudioStartup.swift in Sources */,
+				10E563C50F3D16E364CC0D21 /* U30CallHistory.swift in Sources */,
+				D422813BFE92C8002CDB80EB /* U30Inbox.swift in Sources */,
+				C42C8A8F0B117D8ABE98B305 /* U30SMS.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4D53D521261F1D24133AAB7F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.u30lan.client;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		6470D02CDF5997E79380CB3A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.u30lan.client;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A3499DD86141C5B205351730 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		CD2BD898E7AC74B606CA0FC3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3E68ADC66807E32FAA37F5B2 /* Build configuration list for PBXNativeTarget "U30LAN" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6470D02CDF5997E79380CB3A /* Debug */,
+				4D53D521261F1D24133AAB7F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E202FD9FA6876D5992476121 /* Build configuration list for PBXProject "U30LAN" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CD2BD898E7AC74B606CA0FC3 /* Debug */,
+				A3499DD86141C5B205351730 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 820721E7FFA40910D497E63A /* Project object */;
+}

@@ -38,8 +38,9 @@ final class U30Audio {
     func start(deliver: @escaping @Sendable (Data) -> Void) throws {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP, .defaultToSpeaker])
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetoothHFP])
             try session.setActive(true)
+            try session.overrideOutputAudioPort(.speaker)
             let input = engine.inputNode
             try input.setVoiceProcessingEnabled(true)
             engine.attach(player)

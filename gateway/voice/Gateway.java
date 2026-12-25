@@ -14,15 +14,10 @@ public final class Gateway {
  final Routes routes;
  final java.util.concurrent.atomic.AtomicBoolean sending=new java.util.concurrent.atomic.AtomicBoolean();
  final TelephonyManager phone;
- final String iphonePin;
+ final Pairing pairing;
  final LanConfig config;
  final java.util.concurrent.ScheduledExecutorService deadlines=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
  final java.util.concurrent.atomic.AtomicReference<Session> owner=new java.util.concurrent.atomic.AtomicReference<>();
- static String pin(String file)throws Exception {
-  String value=new String(Files.readAllBytes(Paths.get(file)),"US-ASCII").trim();
-  if(java.util.Base64.getDecoder().decode(value).length!=32)throw new IOException("pin");
-  return value;
- }
  final SSLContext tls;
  Gateway() throws Exception {
   config=LanConfig.read();
@@ -31,7 +26,6 @@ public final class Gateway {
   Class.forName("android.telephony.TelephonyFrameworkInitializer").getMethod("setTelephonyServiceManager",tm)
     .invoke(null,tm.getConstructor().newInstance());
   phone=routes.context.getSystemService(TelephonyManager.class).createForSubscriptionId(config.subscription);
-  iphonePin=pin("iphone.pin");
   PrivateKey secret=KeyFactory.getInstance("EC").generatePrivate(new PKCS8EncodedKeySpec(Files.readAllBytes(Paths.get("key.der"))));
   KeyStore ks=KeyStore.getInstance("PKCS12");ks.load(null,null);
   try(InputStream stream=new FileInputStream("cert.der")){
@@ -40,21 +34,13 @@ public final class Gateway {
   }
   KeyManagerFactory km=KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());km.init(ks,new char[0]);
   tls=SSLContext.getInstance("TLS");tls.init(km.getKeyManagers(),null,null);
+  pairing=new Pairing(Paths.get("."));
  }
  boolean line(){return SubscriptionManager.getDefaultVoiceSubscriptionId()==config.subscription && cardSubscription()==config.subscription && config.operator.equals(phone.getSimOperator());}
- static byte[] input(DataInputStream in)throws IOException{
-  int n=in.readUnsignedShort();if(n==0||n>512)throw new IOException();
-  byte[] b=new byte[n];in.readFully(b);return b;
- }
- boolean authenticate(Wire w)throws Exception{
+ void authenticate(Wire w)throws Exception{
   byte[] nonce=new byte[32];new SecureRandom().nextBytes(nonce);
   w.out.write(nonce);w.out.flush();
-  PublicKey key=KeyFactory.getInstance("EC").generatePublic(new X509EncodedKeySpec(input(w.in)));
-  String presented=Wire.pin(key);
-  if(!iphonePin.equals(presented))throw new IOException("unpaired");
-  Signature v=Signature.getInstance("SHA256withECDSA");v.initVerify(key);v.update(nonce);
-  if(!v.verify(input(w.in)))throw new IOException("signature");
-  return true;
+  pairing.authenticate(w.in,nonce);
  }
  static boolean command(String... args)throws Exception{
   Process p=new ProcessBuilder(args).redirectErrorStream(true).start();
@@ -93,8 +79,15 @@ public final class Gateway {
   volatile int generation;
   long started;
   Session(Wire w){this.w=w;}
+  // A rejected command must not erase the actual call state (e.g. a ringing call).
+  // Let the next poll refresh the client, even when the line remained idle.
+  boolean refreshState;
+  void reject(String reason)throws IOException{
+   refreshState=true;
+   w.send(reason);
+  }
   void send(String next)throws IOException{
-   if(!next.equals(state)){state=next;w.send(next);}
+   if(refreshState||!next.equals(state)){refreshState=false;state=next;w.send(next);}
   }
   void stopAudio(){
    generation++;
@@ -122,21 +115,21 @@ public final class Gateway {
     return;
    }
    if(owned)return;
-   if(sending.get()){w.send("busy");return;}
-   if(!line()){w.send("nosim");return;}
+   if(sending.get()){reject("busy");return;}
+   if(!line()){reject("nosim");return;}
    if(msg.equals("answer")&&cs==1&&state.equals("ring")){
-    if(!owner.compareAndSet(null,this)){w.send("busy");return;}
+    if(!owner.compareAndSet(null,this)){reject("busy");return;}
     owned=true;started=Wire.now();send("connecting");
     if(phone.getCallStateForSubscription()==1)command("/system/bin/input","keyevent","KEYCODE_HEADSETHOOK");
    }else if(msg.startsWith("dial:")&&cs==0&&state.equals("idle")){
     String number=msg.substring(5);
-    if(!permitted(number)){w.send("invalid");return;}
-    if(!owner.compareAndSet(null,this)){w.send("busy");return;}
+    if(!permitted(number)){reject("invalid");return;}
+    if(!owner.compareAndSet(null,this)){reject("busy");return;}
     owned=true;started=Wire.now();send("dialing");
     if(!command("/system/bin/am","start","--user","0","-a","android.intent.action.CALL","-d","tel:"+number)){
      hang();send("ended");
     }
-   }else w.send("invalid");
+   }else reject("invalid");
   }
   void audio()throws Exception{
    int id=++generation;
@@ -175,8 +168,7 @@ public final class Gateway {
    java.util.concurrent.atomic.AtomicBoolean reading=new java.util.concurrent.atomic.AtomicBoolean();
    java.util.concurrent.atomic.AtomicBoolean readingCalls=new java.util.concurrent.atomic.AtomicBoolean();
    java.util.concurrent.Future<?> deadline=deadlines.schedule(w::close,8,TimeUnit.SECONDS);
-   final boolean iphone;
-   try{iphone=authenticate(w);}finally{deadline.cancel(false);}
+   try{authenticate(w);}finally{deadline.cancel(false);}
    java.util.concurrent.atomic.AtomicBoolean watchSim=new java.util.concurrent.atomic.AtomicBoolean();
    SimNumber sim=new SimNumber();
    w.last=Wire.now();
@@ -201,12 +193,11 @@ public final class Gateway {
      String cmd=w.read(b);
      if(cmd.equals("pong"))continue;
      if(cmd.equals("sim?")){
-      if(!iphone)throw new IOException("not authorized");
       watchSim.set(true);
       continue;
      }
      if(cmd.startsWith("post:")){
-      if(!iphone || !cmd.matches("post:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))throw new IOException("not authorized");
+      if(!cmd.matches("post:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))throw new IOException("not authorized");
       String id=cmd.substring(5);
       String peer=w.text(32), text=w.text(2680);
       if(owned || !state.equals("idle") || owner.get()!=null || !line() || !sending.compareAndSet(false,true)){
@@ -222,7 +213,7 @@ public final class Gateway {
       continue;
      }
      if(cmd.startsWith("calls:")){
-      if(!iphone || !cmd.matches("calls:[0-9]{1,18}"))throw new IOException("not authorized");
+      if(!cmd.matches("calls:[0-9]{1,18}"))throw new IOException("not authorized");
       if(!owned && state.equals("idle") && owner.get()==null && line() && readingCalls.compareAndSet(false,true)){
        new Thread(()->{
         try{
@@ -236,7 +227,7 @@ public final class Gateway {
       continue;
      }
      if(cmd.startsWith("inbox:")||cmd.startsWith("history:")){
-      if(!iphone || !cmd.matches("(inbox|history):[0-9]{1,18}"))throw new IOException("not authorized");
+      if(!cmd.matches("(inbox|history):[0-9]{1,18}"))throw new IOException("not authorized");
       if(!owned && state.equals("idle") && owner.get()==null && line() && reading.compareAndSet(false,true)){
        new Thread(()->{
         try{
