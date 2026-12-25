@@ -86,9 +86,16 @@ def ios(build_only):
     phone = next((p for p in phones if p["state"] == "Booted"), phones[-1])
     udid = phone["udid"]
     run("xcrun", "simctl", "bootstatus", udid, "-b")
-    run("open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", udid)
     run("xcrun", "simctl", "install", udid, app)
     run("xcrun", "simctl", "launch", "--terminate-running-process", udid, "org.u30lan.client")
+    # LaunchServices may not index apps inside Xcode on first use.
+    developer = os.getenv("DEVELOPER_DIR") or run("xcode-select", "-p", capture=True)
+    hub = Path(developer).parent / "Applications/DeviceHub.app"
+    simulator = Path(developer) / "Applications/Simulator.app"
+    viewer = [hub] if hub.exists() else [simulator, "--args", "-CurrentDeviceUDID", udid]
+    print(f"应用已在 {phone['name']} 启动。")
+    if subprocess.run(["open", *viewer]).returncode:
+        print("请在 Xcode → Open Developer Tool 中打开 Device Hub 或 Simulator 查看。")
 
 
 def sign_gateway():

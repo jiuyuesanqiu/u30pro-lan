@@ -46,7 +46,7 @@ Android 9+ 可在手机上打开 APK 安装。已授权 ADB 时也可执行 `adb
 
 | 现象 | 处理 |
 | --- | --- |
-| 模拟器缺失 | 在 Xcode 的 Settings → Components 安装 iOS 运行时，在 Devices and Simulators 创建 iPhone。 |
+| 模拟器缺失 | 在 Xcode 的 Settings → Components 安装 iOS 运行时，在 [Device Hub](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub/) 或旧版 Devices and Simulators 中创建 iPhone。 |
 | 配对失败 | 先确认连的是 U30 自身热点，允许本地网络，手机未切换到其他 Wi-Fi，网关已启动。确认二维码有效且未绑定其他手机。 |
 | 已连接，SIM 不可用 | 核对默认语音订阅、卡槽和运营商。换卡后在停用时重新核对网关配置，不会自动切换线路。 |
 | 无法拨号或没有声音 | 确认 IMS/VoLTE 注册、麦克风权限、线路和号码。仅支持部分中国大陆手机、固话和服务号码，不能用于紧急呼叫。不要盲目启用 IMS 恢复脚本。 |
